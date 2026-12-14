@@ -1,13 +1,22 @@
 # Suq (ሱቅ) – stall tracker
 
-A phone app for one small stall: sales, stock with sizes and colours, expenses,
-credit for people she knows, and reports. It is a progressive web app (PWA),
-so it installs from the browser onto the home screen, works with no internet,
-and keeps all data on the phone.
+An app for one small shop or stall: sales, stock, expenses, credit for people she knows,
+and reports. It is a progressive web app (PWA), so it installs from the browser onto the
+home screen, works with no internet, and keeps all data on the phone. On a computer or
+tablet it uses the full width, with a menu down the left side.
 
-- English and Amharic, Ethiopian or Gregorian calendar (both changeable in Settings)
+- Any kind of shop: fashion, beauty, groceries, phones, fabric or anything else, with her own categories
+- Items sold by the piece, pair, set, pack, kg, litre or metre (part amounts like 1.5 kg), with sizes and colours
 - Payments: Cash, telebirr, bank transfer (any bank) and credit
-- Money is in birr; prices can be bargained at checkout, with an optional lowest price per item
+- Prices can be bargained at checkout, with an optional lowest price per item; one-off items not in her list
+- **Preorders**: who ordered what, phone number, prepayments, and pickup at the stall, her own delivery or a motor rider
+- **Stock orders**: a log of new stock ordered from suppliers; marking one received adds the stock
+- **Daily cash-up**: counts the drawer note by note and shows whether it is over or short
+- **Receipts and summaries on Telegram** (or any app on the phone)
+- **Expiry alerts** for cosmetics, food or medicine, and **repeating bills** such as rent
+- **PIN lock**
+- Reports by day, week, month or any dates, with arrows to go back month by month, and a six-month view
+- English and Amharic, Ethiopian or Gregorian calendar (both changeable in Settings)
 - Backup to one file that can be sent to Telegram or Google Drive, and restored from it
 - Spreadsheet (CSV) export of sales, expenses and items
 
@@ -28,7 +37,7 @@ The ready-built app is in the `dist` folder (run `npm run build` to make it if y
 pick the `suq` repository, and keep the settings from `netlify.toml` (build `npm run build`, publish `dist`).
 Every push to `main` then updates the app automatically.
 
-The first screen asks for language, calendar, stall name and how customers pay.
+The first screen asks for language, calendar, stall name, what she sells and how customers pay.
 **Try it first with sample items** loads made-up stock and two weeks of sales;
 Settings › Sample data › **Delete all** clears it before she starts for real.
 
@@ -63,16 +72,22 @@ Install and offline mode only work over HTTPS (or on localhost), so test those o
 ```
 src/
   db/db.ts          tables: items, variants (sizes/colours), sales, returns, customers,
-                    creditPayments, expenses, stockMoves, categories, paymentMethods, settings
-  db/logic.ts       every change to money or stock (sale, void, return, restock, adjust, credit)
-  db/seed.ts        starter categories and payment methods
+                    creditPayments, expenses, stockMoves, categories, paymentMethods, settings,
+                    preorders, supplierOrders, cashups, recurring
+  db/logic.ts       every change to money or stock (sale, void, return, restock, adjust, credit,
+                    preorders, supplier orders, cash-up, repeating bills)
+  db/seed.ts        starter categories for each kind of shop, and payment methods
   db/sample.ts      sample data
   lib/reports.ts    profit, money in and out, credit balances (pure functions, tested)
   lib/ethiopian.ts  Ethiopian calendar conversion (tested day by day)
   lib/backup.ts     backup, restore and CSV export
+  lib/share.ts      receipts and summaries as text, sent with Telegram
+  lib/pin.ts        PIN lock (only a salted fingerprint of the PIN is kept)
+  lib/units.ts      pieces, pairs, kg, litres, metres
   i18n/am.ts        Amharic text for every English phrase
   screens/          one file per screen
-  components/ui.tsx shared buttons, inputs, sheets, bottom navigation
+  components/ui.tsx shared buttons, inputs, date picker, sheets, side and bottom navigation
+  components/pickers.tsx  item picker, one-off item, share sheet, new category
 ```
 
 ### Rules the numbers follow
@@ -84,6 +99,12 @@ src/
 - Net profit = sales − cost of goods sold − expenses − damaged or lost stock.
 - A credit sale counts as a sale on the day it is made; the money counts as "money in" when it is paid.
 - Returns count on the day the item comes back. A stock count correction is not a loss.
+- A preorder prepayment counts as money in on the day it is taken. When the order is handed over
+  it becomes a sale, and only the rest counts as money in then. A delivery fee is part of the sale;
+  what she pays the rider is its cost.
+- A supplier order changes nothing until it is marked received; then it is a restock on that day.
+- Cash-up: expected cash = cash at the start + cash taken − cash expenses − cash paid for stock.
+- If the PIN is forgotten there is no way to recover it: clear the site's data and restore a backup.
 
 ### Amharic
 

@@ -4,8 +4,11 @@
 import { addDays, startOfDay } from '../lib/dates'
 import { toEthiopian } from '../lib/ethiopian'
 import { db, ALL_TABLES } from './db'
-import { createSale, recordCreditPayment, restock, saveCustomer, saveExpense, saveItem, variantKey, type CartLine } from './logic'
-import { ensureDefaults } from './seed'
+import {
+  createSale, recordCreditPayment, restock, saveCustomer, saveExpense, saveItem, savePreorder, saveRecurring, saveSupplierOrder, variantKey,
+  type CartLine,
+} from './logic'
+import { addShopCategories, ensureDefaults } from './seed'
 
 const Br = (n: number) => n * 100
 
@@ -17,6 +20,7 @@ interface SampleItem {
   buy: number
   lowest?: number
   low: number
+  expiresIn?: number // days, for cosmetics
   sizes?: string[]
   colours?: string[]
   each: number // opening stock per size/colour
@@ -32,8 +36,8 @@ const ITEMS: SampleItem[] = [
   { name: 'Cotton scarf', cat: 'cat-clothes', unit: 'piece', sell: 700, buy: 450, low: 1, colours: ['Red', 'Blue', 'Green'], each: 6 },
   { name: 'Earrings', cat: 'cat-jewelry', unit: 'pair', sell: 250, buy: 120, lowest: 200, low: 5, each: 30 },
   { name: 'Necklace', cat: 'cat-jewelry', unit: 'piece', sell: 450, buy: 230, lowest: 400, low: 3, each: 9 },
-  { name: 'Lipstick', cat: 'cat-cosmetics', unit: 'piece', sell: 350, buy: 220, lowest: 300, low: 5, each: 26 },
-  { name: 'Body lotion', cat: 'cat-cosmetics', unit: 'piece', sell: 480, buy: 340, low: 3, each: 16 },
+  { name: 'Lipstick', cat: 'cat-cosmetics', unit: 'piece', sell: 350, buy: 220, lowest: 300, low: 5, each: 26, expiresIn: 21 },
+  { name: 'Body lotion', cat: 'cat-cosmetics', unit: 'piece', sell: 480, buy: 340, low: 3, each: 16, expiresIn: 120 },
   { name: 'Perfume 50ml', cat: 'cat-cosmetics', unit: 'piece', sell: 900, buy: 600, lowest: 800, low: 2, each: 12 },
 ]
 
@@ -50,10 +54,13 @@ export async function clearAllData() {
     for (const t of ALL_TABLES) if (t !== 'settings') await db.table(t).clear()
   })
   await ensureDefaults()
+  const types = (await db.settings.get('shopTypes'))?.value as string[] | undefined
+  await addShopCategories(types?.length ? types : ['fashion'])
 }
 
 export async function loadSampleData(now = Date.now()) {
   await clearAllData()
+  await addShopCategories(['fashion'])
   const rand = rng(20261214)
   const pick = <T,>(xs: T[]) => xs[Math.floor(rand() * xs.length)]
   const today = startOfDay(now)
@@ -70,6 +77,7 @@ export async function loadSampleData(now = Date.now()) {
           name: s.name, categoryId: s.cat, unit: s.unit, sellPrice: Br(s.sell), buyPrice: Br(s.buy),
           lowestPrice: s.lowest ? Br(s.lowest) : undefined, lowStockAt: s.low,
           sizes: s.sizes ?? [], colours: s.colours ?? [], openingStock: opening,
+          expiryDate: s.expiresIn ? addDays(today, s.expiresIn) : undefined,
         },
         at(0, 8),
       ),
@@ -141,4 +149,28 @@ export async function loadSampleData(now = Date.now()) {
   if (nv.stockQty > 0) await createSale({ lines: [{ itemId: necklace, variantId: nv.id, qty: 1, unitPrice: Br(450) }], methodId: 'pm-credit', customerId: meron }, at(0, 15))
   const credit = await db.sales.where('customerId').equals(hanna).first()
   if (credit) await recordCreditPayment({ customerId: hanna, amount: Math.max(5000, Math.round(credit.total / 3 / 5000) * 5000), methodId: 'pm-telebirr', date: credit.createdAt + 86_400_000 })
+
+  // A bill that repeats, a customer order she is waiting on, and stock on the way.
+  await saveRecurring({ amount: Br(8000), categoryId: 'exp-rent', methodId: 'pm-bank', note: 'Stall rent', every: 'month', nextDate: addDays(today, 12) })
+  const sneakers = ids[ITEMS.findIndex((i) => i.name === 'Sneakers')]
+  const sv = (await db.variants.where('itemId').equals(sneakers).toArray()).find((v) => v.size === '43')
+  await savePreorder(
+    {
+      customerName: 'Liya M.', phone: '0911 234 567',
+      lines: [{ itemId: sneakers, variantId: sv?.id, name: 'Sneakers', detail: '43', qty: 1, unitPrice: Br(3200) }],
+      fulfilment: 'motor', address: 'Bole, near Edna Mall', deliveryFee: Br(150), riderName: 'Dawit', riderPhone: '0922 345 678', riderCost: Br(120),
+      dueDate: addDays(today, 2), firstPayment: { amount: Br(1000), methodId: 'pm-telebirr' },
+    },
+    at(13, 11),
+  )
+  await saveSupplierOrder(
+    {
+      supplier: 'Merkato wholesaler', phone: '0933 456 789', paid: Br(3000), methodId: 'pm-cash', expectedAt: addDays(today, 1),
+      lines: [
+        { itemId: sneakers, variantId: sv?.id, name: 'Sneakers', detail: '43', qty: 3, unitCost: Br(2300) },
+        { name: 'Hair oil 100ml', qty: 12, unitCost: Br(150), sellPrice: Br(250), categoryId: 'cat-cosmetics', unit: 'piece' },
+      ],
+    },
+    at(14, 10),
+  )
 }

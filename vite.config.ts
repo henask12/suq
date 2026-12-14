@@ -6,6 +6,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   base: './',
+  // One file is fine for an offline app that is cached whole on the phone.
+  build: { chunkSizeWarningLimit: 900 },
   plugins: [
     react(),
     tailwindcss(),

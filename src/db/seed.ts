@@ -8,6 +8,82 @@ export const DEFAULT_ITEM_CATEGORIES: Category[] = [
   { id: 'cat-cosmetics', kind: 'item', name: 'Cosmetics', nameAm: 'መዋቢያ', sortOrder: 5 },
 ]
 
+/** Starter item categories for each kind of shop. She can pick more than one and add her own later. */
+export const SHOP_TYPES: { id: string; name: string; nameAm: string; cats: [string, string, string][] }[] = [
+  {
+    id: 'fashion',
+    name: 'Fashion',
+    nameAm: 'ፋሽን',
+    cats: DEFAULT_ITEM_CATEGORIES.map((c) => [c.id, c.name, c.nameAm!]),
+  },
+  {
+    id: 'beauty',
+    name: 'Beauty',
+    nameAm: 'ውበት',
+    cats: [
+      ['cat-skin', 'Skin care', 'የቆዳ እንክብካቤ'],
+      ['cat-hair', 'Hair care', 'የፀጉር እንክብካቤ'],
+      ['cat-makeup', 'Makeup', 'ሜካፕ'],
+      ['cat-perfume', 'Perfume', 'ሽቶ'],
+    ],
+  },
+  {
+    id: 'grocery',
+    name: 'Groceries',
+    nameAm: 'ሸቀጣ ሸቀጥ',
+    cats: [
+      ['cat-grain', 'Grain and flour', 'እህልና ዱቄት'],
+      ['cat-oil', 'Oil and spices', 'ዘይትና ቅመም'],
+      ['cat-drinks', 'Drinks', 'መጠጥ'],
+      ['cat-food', 'Packaged food', 'የታሸገ ምግብ'],
+      ['cat-soap', 'Soap and cleaning', 'ሳሙናና ማጽጃ'],
+    ],
+  },
+  {
+    id: 'electronics',
+    name: 'Phones and electronics',
+    nameAm: 'ስልክና ኤሌክትሮኒክስ',
+    cats: [
+      ['cat-phones', 'Phones', 'ስልክ'],
+      ['cat-accessories', 'Accessories', 'መለዋወጫ'],
+      ['cat-chargers', 'Chargers and cables', 'ቻርጀርና ገመድ'],
+      ['cat-audio', 'Earphones and speakers', 'ኤርፎንና ስፒከር'],
+    ],
+  },
+  {
+    id: 'fabric',
+    name: 'Fabric and traditional clothes',
+    nameAm: 'ጨርቅና የባህል ልብስ',
+    cats: [
+      ['cat-fabric', 'Fabric', 'ጨርቅ'],
+      ['cat-kemis', 'Habesha kemis', 'የሀበሻ ቀሚስ'],
+      ['cat-netela', 'Netela and gabi', 'ነጠላና ጋቢ'],
+      ['cat-sewing', 'Thread and buttons', 'ክርና ቁልፍ'],
+    ],
+  },
+  {
+    id: 'other',
+    name: 'Something else',
+    nameAm: 'ሌላ',
+    cats: [['cat-general', 'General', 'ጠቅላላ']],
+  },
+]
+
+/** Adds the starter categories for the chosen kinds of shop (skips ones she already has). */
+export async function addShopCategories(typeIds: string[]) {
+  await db.transaction('rw', db.categories, async () => {
+    const have = await db.categories.where('kind').equals('item').toArray()
+    const names = new Set(have.map((c) => c.name.toLowerCase()))
+    let order = have.reduce((m, c) => Math.max(m, c.sortOrder), 0)
+    for (const type of SHOP_TYPES.filter((x) => typeIds.includes(x.id)))
+      for (const [id, name, nameAm] of type.cats) {
+        if (names.has(name.toLowerCase()) || (await db.categories.get(id))) continue
+        names.add(name.toLowerCase())
+        await db.categories.add({ id, kind: 'item', name, nameAm, sortOrder: ++order })
+      }
+  })
+}
+
 export const DEFAULT_EXPENSE_CATEGORIES: Category[] = [
   { id: 'exp-rent', kind: 'expense', name: 'Stall rent', nameAm: 'የሱቅ ኪራይ', sortOrder: 1 },
   { id: 'exp-tax', kind: 'expense', name: 'Taxes and fees', nameAm: 'ግብርና ክፍያዎች', sortOrder: 2 },
@@ -28,11 +104,12 @@ export const DEFAULT_METHODS: PaymentMethod[] = [
   { id: 'pm-credit', kind: 'credit', name: 'Credit', nameAm: 'ዱቤ', active: true, sortOrder: 4 },
 ]
 
-/** Adds the starter categories and payment methods the first time the app opens. */
+/** Adds the expense categories and payment methods the first time the app opens.
+ *  Item categories come from the kind of shop she picks in setup. */
 export async function ensureDefaults() {
   await db.transaction('rw', db.categories, db.paymentMethods, async () => {
-    if ((await db.categories.count()) === 0) {
-      await db.categories.bulkAdd([...DEFAULT_ITEM_CATEGORIES, ...DEFAULT_EXPENSE_CATEGORIES])
+    if ((await db.categories.where('kind').equals('expense').count()) === 0) {
+      await db.categories.bulkAdd(DEFAULT_EXPENSE_CATEGORIES)
     }
     if ((await db.paymentMethods.count()) === 0) {
       await db.paymentMethods.bulkAdd(DEFAULT_METHODS)

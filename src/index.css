@@ -53,6 +53,18 @@
   [role="button"] {
     cursor: pointer;
   }
+  /* Every tap shows a quick press, so she can see the app heard it. */
+  button:not(:disabled):not(.inset-0),
+  a {
+    transition:
+      transform 90ms ease-out,
+      filter 90ms ease-out;
+  }
+  button:not(:disabled):not(.inset-0):active,
+  a:active {
+    transform: scale(0.97);
+    filter: brightness(0.93);
+  }
   input[type="number"]::-webkit-inner-spin-button,
   input[type="number"]::-webkit-outer-spin-button {
     -webkit-appearance: none;

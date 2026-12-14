@@ -11,6 +11,11 @@ export interface Settings {
   stallName: string
   lowStockDefault: number
   lastBackupAt: number
+  pinHash: string
+  pinSalt: string
+  expiryWarnDays: number
+  cashFloat: number // cash she usually starts the day with
+  shopTypes: string[] // kinds of shop picked at setup, for the starter categories
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -20,6 +25,11 @@ export const DEFAULT_SETTINGS: Settings = {
   stallName: '',
   lowStockDefault: 3,
   lastBackupAt: 0,
+  pinHash: '',
+  pinSalt: '',
+  expiryWarnDays: 30,
+  cashFloat: 0,
+  shopTypes: ['fashion'],
 }
 
 export function useSettings(): Settings | undefined {

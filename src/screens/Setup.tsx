@@ -1,9 +1,10 @@
 import { Check, Store } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Segmented, TextInput, useUi } from '../components/ui'
+import { Button, Chip, ChipRow, Segmented, TextInput, useUi } from '../components/ui'
 import { db } from '../db/db'
 import { setSetting } from '../db/logic'
 import { loadSampleData } from '../db/sample'
+import { SHOP_TYPES, addShopCategories } from '../db/seed'
 import { useApp } from '../lib/app'
 import { useMethods } from '../lib/data'
 
@@ -13,10 +14,13 @@ export default function Setup() {
   const methods = useMethods(true)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [types, setTypes] = useState<string[]>(['fashion'])
 
   const finish = async (sample: boolean) => {
     setBusy(true)
     try {
+      await setSetting('shopTypes', types)
+      await addShopCategories(types)
       if (sample) await loadSampleData()
       await setSetting('stallName', name.trim())
       await setSetting('setupDone', true)
@@ -75,6 +79,18 @@ export default function Setup() {
       </div>
 
       <div>
+        <h2 className="mb-2 text-sm font-semibold text-muted">{t('What do you sell? Pick all that fit.')}</h2>
+        <ChipRow>
+          {SHOP_TYPES.map((x) => (
+            <Chip key={x.id} on={types.includes(x.id)} onClick={() => setTypes(types.includes(x.id) ? types.filter((y) => y !== x.id) : [...types, x.id])}>
+              {lang === 'am' ? x.nameAm : t(x.name)}
+            </Chip>
+          ))}
+        </ChipRow>
+        <p className="mt-2 px-0.5 text-[12.5px] text-muted">{t('This adds starter categories. You can add your own any time.')}</p>
+      </div>
+
+      <div>
         <h2 className="mb-2 text-sm font-semibold text-muted">{t('How do customers pay you?')}</h2>
         <div className="grid grid-cols-2 gap-2">
           {methods?.map((m) => (
@@ -104,7 +120,7 @@ export default function Setup() {
 
       <p className="text-[13px] text-muted">{t('You can change all of this later in Settings.')}</p>
       <div className="flex-1" />
-      <Button disabled={busy} onClick={() => finish(false)}>
+      <Button disabled={busy || !types.length} onClick={() => finish(false)}>
         {t('Start')}
       </Button>
       <button type="button" disabled={busy} onClick={() => finish(true)} className="h-11 text-[14.5px] font-semibold text-brand">

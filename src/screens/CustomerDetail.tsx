@@ -5,6 +5,7 @@ import { Button, Card, Label, MoneyInput, Page, Segmented, Sheet, TextInput, use
 import { recordCreditPayment, saveCustomer } from '../db/logic'
 import { useApp } from '../lib/app'
 import { useBalances, useMethods } from '../lib/data'
+import { fmtQty } from '../lib/units'
 import { fmtBr } from '../lib/money'
 
 export default function CustomerDetail() {
@@ -101,7 +102,7 @@ export default function CustomerDetail() {
             return h.kind === 'sale' ? (
               <Link key={h.s.id} to={`/sales/${h.s.id}`} className={cls}>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{h.s.lines.map((l) => (l.qty > 1 ? `${l.name} ×${l.qty}` : l.name)).join(', ')}</span>
+                  <span className="block truncate text-sm font-semibold">{h.s.lines.map((l) => (l.qty !== 1 ? `${l.name} ×${fmtQty(l.qty)}` : l.name)).join(', ')}</span>
                   <span className="block text-xs text-muted">{t('Sale on {d}', { d: date(h.ts) })}</span>
                 </span>
                 <span className="num font-bold">{fmtBr(h.s.total)}</span>

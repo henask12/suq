@@ -5,6 +5,7 @@ import { db, type Sale } from '../db/db'
 import { useApp } from '../lib/app'
 import { useMethods } from '../lib/data'
 import { dayKey } from '../lib/dates'
+import { fmtQty } from '../lib/units'
 import { fmtBr } from '../lib/money'
 
 export default function Sales() {
@@ -40,7 +41,7 @@ export default function Sales() {
               <Link key={s.id} to={`/sales/${s.id}`} className={`flex items-center gap-3 py-2.5 ${i < g.sales.length - 1 ? 'border-b border-rule' : ''}`}>
                 <div className="min-w-0 flex-1">
                   <p className={`truncate text-sm font-semibold ${s.status === 'voided' ? 'text-faint line-through' : ''}`}>
-                    {s.lines.map((l) => (l.qty > 1 ? `${l.name} ×${l.qty}` : l.name)).join(', ')}
+                    {s.lines.map((l) => (l.qty !== 1 ? `${l.name} ×${fmtQty(l.qty)}` : l.name)).join(', ')}
                   </p>
                   <p className="mt-0.5 truncate text-[12.5px] text-muted">
                     {time(s.createdAt)} · {s.status === 'voided' ? t('Voided') : how(s)}

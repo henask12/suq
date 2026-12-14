@@ -119,3 +119,20 @@ export function periodRange(kind: PeriodKind, cal: Calendar, now = Date.now(), c
   const len = daysBetween(start, end)
   return { start, end, prevStart: addDays(start, -len), prevEnd: start }
 }
+
+/** The year in her calendar. */
+export const calYear = (ts: number, cal: Calendar) => (cal === 'eth' ? toEthiopian(new Date(ts)).year : new Date(ts).getFullYear())
+
+/** "Tahsas", or "Tahsas 2018" when it is not this year. */
+export function monthLabel(ts: number, cal: Calendar, lang: Lang, now = Date.now()) {
+  const name = monthName(ts, cal, lang)
+  return calYear(ts, cal) === calYear(now, cal) ? name : `${name} ${calYear(ts, cal)}`
+}
+
+/** The month `offset` months before (negative) the one containing ts. */
+export function monthAt(ts: number, offset: number, cal: Calendar): [number, number] {
+  let r = monthRange(ts, cal)
+  for (let i = 0; i > offset; i--) r = monthRange(addDays(r[0], -1), cal)
+  for (let i = 0; i < offset; i++) r = monthRange(r[1], cal)
+  return r
+}

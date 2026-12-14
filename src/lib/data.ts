@@ -49,7 +49,7 @@ export function useStockedItems(includeArchived = false): StockedItem[] | undefi
 /** Everything the summary needs for [from, to). */
 export function useReportData(from: number, to: number): ReportData | undefined {
   return useLiveQuery(async () => {
-    const [sales, returns, expenses, moves, payments, methods, items] = await Promise.all([
+    const [sales, returns, expenses, moves, payments, methods, items, preorders] = await Promise.all([
       db.sales.where('createdAt').between(from, to, true, false).toArray(),
       db.returns.where('createdAt').between(from, to, true, false).toArray(),
       db.expenses.where('date').between(from, to, true, false).toArray(),
@@ -57,12 +57,13 @@ export function useReportData(from: number, to: number): ReportData | undefined 
       db.creditPayments.where('date').between(from, to, true, false).toArray(),
       db.paymentMethods.toArray(),
       db.items.toArray(),
+      db.preorders.toArray(),
     ])
     // Returns may belong to sales made before the period.
     const known = new Set(sales.map((s) => s.id))
     const missing = [...new Set(returns.map((r) => r.saleId).filter((id) => !known.has(id)))]
     const older = missing.length ? (await db.sales.bulkGet(missing)).filter((s) => !!s) : []
-    return { sales: [...sales, ...older.map((s) => ({ ...s!, createdAt: -1 }))], returns, expenses, moves, payments, methods, items }
+    return { sales: [...sales, ...older.map((s) => ({ ...s!, createdAt: -1 }))], returns, expenses, moves, payments, methods, items, preorders }
   }, [from, to])
 }
 
@@ -78,4 +79,38 @@ export function useBalances() {
       (a, b) => b.owed - a.owed || a.customer.name.localeCompare(b.customer.name),
     )
   })
+}
+
+/** Items with stock whose earliest expiry is within `days` (or already past), soonest first. */
+export function expiringSoon(items: StockedItem[], days: number, now = Date.now()) {
+  const limit = now + days * 86_400_000
+  return items.filter((it) => it.expiryDate && it.stock > 0 && it.expiryDate <= limit).sort((a, b) => a.expiryDate! - b.expiryDate!)
+}
+
+/** Repeating expenses that are due today or earlier. */
+export function useDueRecurring() {
+  return useLiveQuery(async () => {
+    const end = new Date()
+    end.setHours(23, 59, 59, 999)
+    return (await db.recurring.where('nextDate').belowOrEqual(end.getTime()).toArray()).filter((r) => r.active)
+  })
+}
+
+/** Counts for the shortcuts: open preorders, supplier orders on the way, whether today is counted. */
+export function useOpenCounts(today: number) {
+  return useLiveQuery(async () => {
+    const [pre, ord, cash] = await Promise.all([
+      db.preorders.where('status').anyOf('ordered', 'ready', 'out').toArray(),
+      db.supplierOrders.where('status').equals('ordered').count(),
+      db.cashups.where('day').equals(today).count(),
+    ])
+    const end = new Date()
+    end.setHours(23, 59, 59, 999)
+    return {
+      preorders: pre.length,
+      preordersDue: pre.filter((p) => p.dueDate && p.dueDate <= end.getTime()).length,
+      orders: ord,
+      countedToday: cash > 0,
+    }
+  }, [today])
 }

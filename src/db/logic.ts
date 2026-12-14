@@ -2,16 +2,23 @@
 // stock log, the item counts and the sales always agree.
 
 import { uid } from '../lib/money'
+import { addDays, monthRange, type Calendar } from '../lib/dates'
+import { fromEthiopian, toEthiopian, ethiopianMonthLength } from '../lib/ethiopian'
 import {
   db,
+  type CashUp,
   type CreditPayment,
   type Customer,
   type Expense,
   type Item,
   type MoveType,
+  type Preorder,
+  type PreorderPayment,
+  type Recurring,
   type Sale,
   type SaleLine,
   type StockMove,
+  type SupplierOrder,
   type Unit,
   type Variant,
 } from './db'
@@ -35,6 +42,7 @@ export interface ItemInput {
   sizes: string[]
   colours: string[]
   photo?: Blob | null // null removes the photo
+  expiryDate?: number | null // null clears it
   /** Only for a new item: starting stock per variant key "size|colour". */
   openingStock?: Record<string, number>
 }
@@ -60,6 +68,7 @@ export async function saveItem(input: ItemInput, at = Date.now()): Promise<strin
       sizes,
       colours,
       photo: input.photo === null ? undefined : (input.photo ?? existing?.photo),
+      expiryDate: input.expiryDate === null ? undefined : (input.expiryDate ?? existing?.expiryDate),
       archived: existing?.archived ?? false,
       createdAt: existing?.createdAt ?? at,
       updatedAt: at,
@@ -102,7 +111,7 @@ function cleanList(list: string[]) {
 }
 
 async function addMove(m: Omit<StockMove, 'id' | 'totalCost'> & { totalCost?: number }) {
-  await db.stockMoves.add({ ...m, id: uid(), totalCost: m.totalCost ?? Math.abs(m.qtyChange) * m.unitCost })
+  await db.stockMoves.add({ ...m, id: uid(), totalCost: m.totalCost ?? Math.round(Math.abs(m.qtyChange) * m.unitCost) })
 }
 
 /* ---------------------------------------------------------------- stock */
@@ -113,6 +122,8 @@ export interface RestockInput {
   totalPaid: number
   methodId: string
   supplier?: string
+  expiryDate?: number // expiry of this batch
+  orderId?: string
 }
 
 /** Adds stock and moves the item's buying price to the average of what is on the shelf. */
@@ -140,10 +151,16 @@ export async function restock(input: RestockInput, at = Date.now()) {
       spent += totalCost
       await addMove({
         itemId: item.id, variantId: v.id, type: 'restock', qtyChange: qty, unitCost, totalCost,
-        methodId: input.methodId, supplier: input.supplier?.trim() || undefined, createdAt: at,
+        methodId: input.methodId, supplier: input.supplier?.trim() || undefined, orderId: input.orderId, createdAt: at,
       })
     }
-    await db.items.update(item.id, { buyPrice: newAvg, updatedAt: at })
+    // Keep the earliest expiry date of what is on the shelf.
+    const expiry = input.expiryDate
+      ? onShelf > 0 && item.expiryDate
+        ? Math.min(item.expiryDate, input.expiryDate)
+        : input.expiryDate
+      : item.expiryDate
+    await db.items.update(item.id, { buyPrice: newAvg, expiryDate: expiry, updatedAt: at })
   })
 }
 
@@ -174,10 +191,12 @@ export async function adjustStock(input: AdjustInput, at = Date.now()) {
 /* ---------------------------------------------------------------- sales */
 
 export interface CartLine {
-  itemId: string
+  itemId: string // '' for a one-off item
   variantId: string
   qty: number
   unitPrice: number
+  name?: string // one-off item
+  unitCost?: number // one-off item
 }
 
 export interface SaleInput {
@@ -189,6 +208,8 @@ export interface SaleInput {
   customerId?: string
   paidNow?: number
   paidNowMethodId?: string
+  prepaid?: number
+  preorderId?: string
   note?: string
 }
 
@@ -204,6 +225,13 @@ export async function createSale(input: SaleInput, at = Date.now()): Promise<Sal
     const saleId = uid()
     const saleLines: SaleLine[] = []
     for (const l of lines) {
+      if (!l.itemId) {
+        saleLines.push({
+          itemId: '', variantId: '', name: (l.name ?? '').trim() || 'Item', variantLabel: '',
+          qty: l.qty, listPrice: l.unitPrice, unitPrice: l.unitPrice, unitCost: l.unitCost ?? 0,
+        })
+        continue
+      }
       const item = await db.items.get(l.itemId)
       const v = await db.variants.get(l.variantId)
       if (!item || !v) throw new Error('Item not found')
@@ -219,12 +247,14 @@ export async function createSale(input: SaleInput, at = Date.now()): Promise<Sal
       id: saleId,
       createdAt: at,
       lines: saleLines,
-      total: saleLines.reduce((t, l) => t + l.qty * l.unitPrice, 0),
+      total: Math.round(saleLines.reduce((t, l) => t + l.qty * l.unitPrice, 0)),
       methodId: method.id,
       bankName: method.kind === 'bank' ? input.bankName || undefined : undefined,
       reference: method.kind === 'mobile' || method.kind === 'bank' ? input.reference?.trim() || undefined : undefined,
       cashReceived: method.kind === 'cash' ? input.cashReceived || undefined : undefined,
       customerId: method.kind === 'credit' ? input.customerId : undefined,
+      prepaid: input.prepaid || undefined,
+      preorderId: input.preorderId,
       status: 'completed',
       note: input.note?.trim() || undefined,
     }
@@ -248,7 +278,7 @@ export async function voidSale(saleId: string, reason?: string, at = Date.now())
     for (let i = 0; i < sale.lines.length; i++) {
       const line = sale.lines[i]
       const back = line.qty - returns.filter((r) => r.lineIndex === i).reduce((t, r) => t + r.qty, 0)
-      if (back <= 0) continue
+      if (back <= 0 || !line.variantId) continue
       const v = await db.variants.get(line.variantId)
       if (v) await db.variants.update(v.id, { stockQty: v.stockQty + back })
       await addMove({ itemId: line.itemId, variantId: line.variantId, type: 'void', qtyChange: back, unitCost: line.unitCost, saleId, createdAt: at })
@@ -268,6 +298,7 @@ export async function returnLine(saleId: string, lineIndex: number, qty: number,
       .reduce((t, r) => t + r.qty, 0)
     if (qty <= 0 || qty > line.qty - already) throw new Error('Too many returned')
     await db.returns.add({ id: uid(), saleId, lineIndex, qty, refund, reason: reason?.trim() || undefined, createdAt: at })
+    if (!line.variantId) return
     const v = await db.variants.get(line.variantId)
     if (v) await db.variants.update(v.id, { stockQty: v.stockQty + qty })
     await addMove({ itemId: line.itemId, variantId: line.variantId, type: 'return', qtyChange: qty, unitCost: line.unitCost, saleId, createdAt: at })
@@ -298,13 +329,197 @@ export async function recordCreditPayment(p: Omit<CreditPayment, 'id' | 'date'> 
 
 export async function saveExpense(e: Omit<Expense, 'id' | 'createdAt'> & { id?: string }) {
   const existing = e.id ? await db.expenses.get(e.id) : undefined
-  await db.expenses.put({ ...e, id: existing?.id ?? uid(), createdAt: existing?.createdAt ?? Date.now() })
+  const id = existing?.id ?? uid()
+  await db.expenses.put({ ...e, id, createdAt: existing?.createdAt ?? Date.now() })
+  return id
 }
 
 export const deleteExpense = (id: string) => db.expenses.delete(id)
 
 /* ---------------------------------------------------------------- settings */
 
+/** A new category she typed herself. Returns its id. */
+export async function addCategory(kind: 'item' | 'expense', name: string) {
+  const clean = name.trim()
+  const same = (await db.categories.where('kind').equals(kind).toArray()).find((c) => c.name.toLowerCase() === clean.toLowerCase())
+  if (same) return same.id
+  const order = (await db.categories.where('kind').equals(kind).toArray()).reduce((m, c) => Math.max(m, c.sortOrder), 0)
+  const id = uid()
+  await db.categories.add({ id, kind, name: clean, sortOrder: order + 1 })
+  return id
+}
+
 export async function setSetting(key: string, value: unknown) {
   await db.settings.put({ key, value })
+}
+
+/* ---------------------------------------------------------------- recurring expenses */
+
+/** The same day next week, or the same day of next month in her calendar. */
+export function nextDue(from: number, every: Recurring['every'], cal: Calendar): number {
+  if (every === 'week') return addDays(from, 7)
+  const d = new Date(from)
+  if (cal === 'eth') {
+    const e = toEthiopian(d)
+    let y = e.year, m = e.month + 1
+    if (m > 13) { m = 1; y += 1 }
+    if (m === 13) { m = 1; y += 1 } // skip Pagume, the short 13th month
+    return fromEthiopian(y, m, Math.min(e.day, ethiopianMonthLength(y, m))).getTime()
+  }
+  const [start] = monthRange(from, 'greg')
+  const next = new Date(start)
+  next.setMonth(next.getMonth() + 1)
+  const last = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()
+  return new Date(next.getFullYear(), next.getMonth(), Math.min(d.getDate(), last)).getTime()
+}
+
+export async function saveRecurring(r: Omit<Recurring, 'id' | 'createdAt' | 'active'> & { id?: string; active?: boolean }) {
+  const existing = r.id ? await db.recurring.get(r.id) : undefined
+  const id = existing?.id ?? uid()
+  await db.recurring.put({ ...r, id, active: r.active ?? true, createdAt: existing?.createdAt ?? Date.now() })
+  return id
+}
+
+/** Records this time's payment as an expense and moves the reminder on. */
+export async function payRecurring(id: string, cal: Calendar, amount?: number, at = Date.now()) {
+  const r = await db.recurring.get(id)
+  if (!r) return
+  await saveExpense({ date: at, amount: amount ?? r.amount, categoryId: r.categoryId, methodId: r.methodId, note: r.note, recurringId: r.id })
+  await db.recurring.update(id, { nextDate: nextDue(r.nextDate, r.every, cal) })
+}
+
+export async function skipRecurring(id: string, cal: Calendar) {
+  const r = await db.recurring.get(id)
+  if (r) await db.recurring.update(id, { nextDate: nextDue(r.nextDate, r.every, cal) })
+}
+
+/* ---------------------------------------------------------------- cash-up */
+
+export async function saveCashUp(c: Omit<CashUp, 'id' | 'createdAt'>) {
+  const existing = await db.cashups.where('day').equals(c.day).first()
+  await db.cashups.put({ ...c, id: existing?.id ?? uid(), createdAt: Date.now() })
+}
+
+/* ---------------------------------------------------------------- preorders */
+
+async function nextNumber(table: 'preorders' | 'supplierOrders') {
+  const last = await db.table(table).orderBy('number').last()
+  return ((last?.number as number | undefined) ?? 0) + 1
+}
+
+export type PreorderInput = Omit<Preorder, 'id' | 'number' | 'status' | 'createdAt' | 'updatedAt' | 'saleId' | 'payments'> & {
+  id?: string
+  firstPayment?: Omit<PreorderPayment, 'date'>
+}
+
+export async function savePreorder(input: PreorderInput, at = Date.now()) {
+  return db.transaction('rw', db.preorders, db.customers, async () => {
+    const existing = input.id ? await db.preorders.get(input.id) : undefined
+    const { firstPayment, ...rest } = input
+    const payments = existing?.payments ?? []
+    if (!existing && firstPayment && firstPayment.amount > 0) payments.push({ ...firstPayment, date: at })
+    const p: Preorder = {
+      ...rest,
+      id: existing?.id ?? uid(),
+      number: existing?.number ?? (await nextNumber('preorders')),
+      customerName: input.customerName.trim(),
+      phone: input.phone?.trim() || undefined,
+      payments,
+      status: existing?.status ?? 'ordered',
+      saleId: existing?.saleId,
+      createdAt: existing?.createdAt ?? at,
+      updatedAt: at,
+    }
+    await db.preorders.put(p)
+    return p.id
+  })
+}
+
+export async function addPreorderPayment(id: string, payment: Omit<PreorderPayment, 'date'>, at = Date.now()) {
+  const p = await db.preorders.get(id)
+  if (!p || payment.amount === 0) return
+  await db.preorders.update(id, { payments: [...p.payments, { ...payment, date: at }], updatedAt: at })
+}
+
+export async function setPreorderStatus(id: string, status: Exclude<Preorder['status'], 'done' | 'cancelled'>) {
+  await db.preorders.update(id, { status, updatedAt: Date.now() })
+}
+
+export const preorderTotal = (p: Pick<Preorder, 'lines' | 'deliveryFee'>) =>
+  Math.round(p.lines.reduce((t, l) => t + l.qty * l.unitPrice, 0)) + (p.deliveryFee ?? 0)
+
+export const preorderPaid = (p: Pick<Preorder, 'payments'>) => p.payments.reduce((t, x) => t + x.amount, 0)
+
+/** Hands the order over: turns it into a sale, takes stocked items off the shelf. */
+export async function completePreorder(id: string, balanceMethodId: string, at = Date.now()) {
+  const p = await db.preorders.get(id)
+  if (!p || p.status === 'done' || p.status === 'cancelled') return
+  const lines: CartLine[] = p.lines.map((l) =>
+    l.itemId && l.variantId
+      ? { itemId: l.itemId, variantId: l.variantId, qty: l.qty, unitPrice: l.unitPrice }
+      : { itemId: '', variantId: '', qty: l.qty, unitPrice: l.unitPrice, name: [l.name, l.detail].filter(Boolean).join(' · '), unitCost: l.unitCost ?? 0 },
+  )
+  if ((p.deliveryFee ?? 0) > 0 || (p.riderCost ?? 0) > 0) {
+    lines.push({ itemId: '', variantId: '', qty: 1, unitPrice: p.deliveryFee ?? 0, name: 'Delivery', unitCost: p.riderCost ?? 0 })
+  }
+  const paid = preorderPaid(p)
+  const sale = await createSale({ lines, methodId: balanceMethodId, prepaid: paid, preorderId: p.id, note: `#${p.number} ${p.customerName}` }, at)
+  await db.preorders.update(id, { status: 'done', saleId: sale.id, updatedAt: at })
+  return sale
+}
+
+/** Cancels, giving back the refund (if any) she returns to the customer. */
+export async function cancelPreorder(id: string, refund: number, methodId: string, at = Date.now()) {
+  const p = await db.preorders.get(id)
+  if (!p || p.status === 'done') return
+  const payments = refund > 0 ? [...p.payments, { amount: -refund, methodId, date: at }] : p.payments
+  await db.preorders.update(id, { status: 'cancelled', payments, updatedAt: at })
+}
+
+/* ---------------------------------------------------------------- supplier orders */
+
+export type SupplierOrderInput = Omit<SupplierOrder, 'id' | 'number' | 'status' | 'createdAt' | 'receivedAt'> & { id?: string }
+
+export async function saveSupplierOrder(input: SupplierOrderInput, at = Date.now()) {
+  const existing = input.id ? await db.supplierOrders.get(input.id) : undefined
+  const o: SupplierOrder = {
+    ...input,
+    id: existing?.id ?? uid(),
+    number: existing?.number ?? (await nextNumber('supplierOrders')),
+    supplier: input.supplier.trim(),
+    phone: input.phone?.trim() || undefined,
+    status: existing?.status ?? 'ordered',
+    receivedAt: existing?.receivedAt,
+    createdAt: existing?.createdAt ?? at,
+  }
+  await db.supplierOrders.put(o)
+  return o.id
+}
+
+/** The goods arrived: existing items are restocked, new products become items. */
+export async function receiveSupplierOrder(id: string, at = Date.now()) {
+  const o = await db.supplierOrders.get(id)
+  if (!o || o.status !== 'ordered') return
+  for (const l of o.lines) {
+    if (l.qty <= 0) continue
+    let itemId = l.itemId
+    let variantId = l.variantId
+    if (!itemId) {
+      itemId = await saveItem(
+        {
+          name: l.name, categoryId: l.categoryId ?? '', unit: l.unit ?? 'piece', sellPrice: l.sellPrice ?? 0,
+          buyPrice: l.unitCost, lowStockAt: 1, sizes: [], colours: [],
+        },
+        at,
+      )
+    }
+    if (!variantId) variantId = (await db.variants.where('itemId').equals(itemId).first())?.id
+    if (!variantId) continue
+    await restock({ itemId, qtyByVariant: { [variantId]: l.qty }, totalPaid: Math.round(l.qty * l.unitCost), methodId: o.methodId, supplier: o.supplier, orderId: o.id }, at)
+  }
+  await db.supplierOrders.update(id, { status: 'received', receivedAt: at })
+}
+
+export async function cancelSupplierOrder(id: string) {
+  await db.supplierOrders.update(id, { status: 'cancelled' })
 }

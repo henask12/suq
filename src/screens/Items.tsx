@@ -1,22 +1,25 @@
-import { Plus, Search } from 'lucide-react'
+import { Plus, Search, Truck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Chip, Empty, Page, Thumb } from '../components/ui'
+import { NewCategorySheet } from '../components/pickers'
+import { Chip, ChipRow, Empty, Page, Thumb } from '../components/ui'
 import { variantLabel } from '../db/logic'
 import { useApp } from '../lib/app'
-import { useCategories, useStockedItems, type StockedItem } from '../lib/data'
+import { expiringSoon, useCategories, useStockedItems, type StockedItem } from '../lib/data'
+import { daysBetween } from '../lib/dates'
 import { fmtBr, fmtNum } from '../lib/money'
+import { isMeasured, qtyText } from '../lib/units'
 
 type Sort = 'low' | 'name' | 'most'
 
-export function stockText(it: StockedItem, t: ReturnType<typeof useApp>['t']) {
-  if (it.unit === 'pair') return t(it.stock === 1 ? '{n} pair' : '{n} pairs', { n: it.stock })
-  if (it.unit === 'set') return t(it.stock === 1 ? '{n} set' : '{n} sets', { n: it.stock })
-  return t('{n} left', { n: it.stock })
+export function stockText(it: Pick<StockedItem, 'stock' | 'unit'>, t: ReturnType<typeof useApp>['t']) {
+  return qtyText(it.stock, it.unit, t)
 }
 
+export const unitShort = (u: StockedItem['unit']) => (u === 'kg' ? 'kg' : u === 'litre' ? 'L' : u === 'metre' ? 'm' : '')
+
 export default function Items() {
-  const { t, label } = useApp()
+  const { t, label, settings, date } = useApp()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const filter = params.get('filter') ?? 'all'
@@ -25,9 +28,13 @@ export default function Items() {
   const cats = useCategories('item')
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<Sort>('low')
+  const [addingCat, setAddingCat] = useState(false)
 
   const active = (items ?? []).filter((i) => !i.archived)
   const lowCount = active.filter((i) => i.lowVariants.length > 0).length
+  const expiring = expiringSoon(active, settings.expiryWarnDays)
+  const expiringKey = expiring.map((i) => i.id).join()
+  const expiringIds = useMemo(() => new Set(expiringKey.split(',')), [expiringKey])
   const worth = active.reduce((s, i) => s + Math.max(0, i.stock) * i.buyPrice, 0)
 
   const shown = useMemo(() => {
@@ -36,20 +43,27 @@ export default function Items() {
     const list = (items ?? []).filter(
       (i) =>
         (showArchived ? i.archived : !i.archived) &&
-        (filter === 'all' || (filter === 'low' ? i.lowVariants.length > 0 : i.categoryId === filter)) &&
+        (filter === 'all' ||
+          (filter === 'low' ? i.lowVariants.length > 0 : filter === 'expiring' ? expiringIds.has(i.id) : i.categoryId === filter)) &&
         (!words || i.name.toLowerCase().includes(words) || catName(i.categoryId).includes(words)),
     )
     const lowness = (i: StockedItem) => (i.lowVariants.length ? Math.min(...i.lowVariants.map((v) => v.stockQty)) - 1000 : i.stock)
+    if (filter === 'expiring') return list.sort((a, b) => (a.expiryDate ?? 0) - (b.expiryDate ?? 0))
     return list.sort((a, b) =>
-      sort === 'name' ? a.name.localeCompare(b.name) : sort === 'most' ? b.stock - a.stock : lowness(a) - lowness(b) || a.name.localeCompare(b.name),
+      sort === 'name'
+        ? a.name.localeCompare(b.name)
+        : sort === 'most'
+          ? b.stock - a.stock
+          : lowness(a) - lowness(b) || a.name.localeCompare(b.name),
     )
-  }, [items, filter, q, sort, cats, showArchived])
+  }, [items, filter, q, sort, cats, showArchived, expiringIds])
 
   const setFilter = (f: string) => setParams(f === 'all' ? {} : { filter: f }, { replace: true })
 
   return (
     <Page
       nav
+      wide
       title={t('Items')}
       actions={
         <button
@@ -74,7 +88,7 @@ export default function Items() {
         />
       </label>
 
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+      <ChipRow>
         <Chip on={filter === 'all'} onClick={() => setFilter('all')}>
           {t('All')} {active.length}
         </Chip>
@@ -83,12 +97,34 @@ export default function Items() {
             {t('Running low')} {lowCount}
           </Chip>
         )}
+        {expiring.length > 0 && (
+          <Chip tone="warn" on={filter === 'expiring'} onClick={() => setFilter('expiring')}>
+            {t('Expiring soon')} {expiring.length}
+          </Chip>
+        )}
         {cats?.map((c) => (
           <Chip key={c.id} on={filter === c.id} onClick={() => setFilter(c.id)}>
             {label(c)}
           </Chip>
         ))}
-      </div>
+        <button
+          type="button"
+          onClick={() => setAddingCat(true)}
+          className="h-9 flex-none rounded-full border border-dashed border-[#b9c1bb] px-3.5 text-[13.5px] font-semibold text-brand hover:bg-white"
+        >
+          + {t('Category')}
+        </button>
+      </ChipRow>
+
+      {filter === 'low' && lowCount > 0 && (
+        <Link
+          to="/orders/new?low=1"
+          className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-night text-[15px] font-semibold text-white md:max-w-sm"
+        >
+          <Truck size={18} aria-hidden />
+          {t('Order these from a supplier')}
+        </Link>
+      )}
 
       <div className="flex items-center justify-between gap-2 text-[12.5px] text-muted">
         <span>
@@ -96,7 +132,11 @@ export default function Items() {
         </span>
         <label className="flex items-center">
           <span className="sr-only">{t('Sort')}</span>
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-9 bg-transparent text-[13px] font-semibold text-brand outline-none">
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as Sort)}
+            className="h-9 bg-transparent text-[13px] font-semibold text-brand outline-none"
+          >
             <option value="low">{t('Low stock first')}</option>
             <option value="name">{t('Name')}</option>
             <option value="most">{t('Most in stock')}</option>
@@ -113,7 +153,7 @@ export default function Items() {
           )}
         </Empty>
       ) : (
-        <section className="rounded-2xl border border-line bg-white px-3.5">
+        <section className="flex flex-col rounded-2xl border border-line bg-white px-3.5 md:grid md:grid-cols-2 md:gap-2.5 md:border-0 md:bg-transparent md:px-0 xl:grid-cols-3">
           {shown.map((it, i) => {
             const lowNote =
               it.lowVariants.length === 0
@@ -124,20 +164,42 @@ export default function Items() {
                     : t('Low')
                   : it.lowVariants.length === 1
                     ? t('{x} low', { x: variantLabel(it.lowVariants[0]) })
-                    : t(it.sizes.length ? '{n} sizes low' : '{n} colours low', { n: it.lowVariants.length })
-            const note = lowNote || (it.sizes.length ? `${it.sizes[0]}–${it.sizes[it.sizes.length - 1]}` : it.colours.length ? t('{n} colours', { n: it.colours.length }) : '')
+                    : t(it.sizes.length ? '{n} sizes low' : '{n} colours low', {
+                        n: it.lowVariants.length,
+                      })
+            const days = it.expiryDate ? daysBetween(Date.now(), it.expiryDate) : null
+            const expNote =
+              days !== null && expiringIds.has(it.id)
+                ? days < 0
+                  ? t('Expired')
+                  : t('Expires {d}', { d: date(it.expiryDate!, false) })
+                : ''
+            const note =
+              lowNote ||
+              expNote ||
+              (it.sizes.length
+                ? `${it.sizes[0]}–${it.sizes[it.sizes.length - 1]}`
+                : it.colours.length
+                  ? t('{n} colours', { n: it.colours.length })
+                  : '')
+            const warn = !!(lowNote || expNote)
             return (
-              <Link key={it.id} to={`/items/${it.id}`} className={`flex items-center gap-3 py-2.5 ${i < shown.length - 1 ? 'border-b border-rule' : ''}`}>
+              <Link
+                key={it.id}
+                to={`/items/${it.id}`}
+                className={`flex items-center gap-3 py-2.5 md:rounded-2xl md:border md:border-line md:bg-white md:px-3 md:hover:border-[#c9cfc9] ${i < shown.length - 1 ? 'border-b border-rule' : ''}`}
+              >
                 <Thumb item={it} size={48} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold">{it.name}</span>
                   <span className="mt-0.5 block truncate text-[12.5px] text-muted">
-                    {fmtBr(it.sellPrice)} · {t('profit {x}', { x: fmtNum(it.sellPrice - it.buyPrice) })}
+                    {fmtBr(it.sellPrice)}
+                    {isMeasured(it.unit) ? `/${unitShort(it.unit)}` : ''} · {t('profit {x}', { x: fmtNum(it.sellPrice - it.buyPrice) })}
                   </span>
                 </span>
                 <span className="flex-none text-right">
                   <span className={`num block text-[15px] font-bold ${lowNote ? 'text-warn' : ''}`}>{stockText(it, t)}</span>
-                  {note && <span className={`mt-0.5 block text-xs font-medium ${lowNote ? 'text-warn' : 'text-muted'}`}>{note}</span>}
+                  {note && <span className={`mt-0.5 block text-xs font-medium ${warn ? 'text-warn' : 'text-muted'}`}>{note}</span>}
                 </span>
               </Link>
             )
@@ -147,6 +209,7 @@ export default function Items() {
       <button type="button" onClick={() => setShowArchived(!showArchived)} className="h-11 text-sm font-semibold text-muted">
         {showArchived ? t('Show items for sale') : t('Show archived items')}
       </button>
+      <NewCategorySheet open={addingCat} onClose={() => setAddingCat(false)} kind="item" onAdded={(id) => setFilter(id)} />
     </Page>
   )
 }

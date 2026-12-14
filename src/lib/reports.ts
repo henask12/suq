@@ -10,6 +10,7 @@ import type {
   Item,
   MethodKind,
   PaymentMethod,
+  Preorder,
   Sale,
   SaleReturn,
   StockMove,
@@ -24,6 +25,7 @@ export interface ReportData {
   payments: CreditPayment[]
   methods: PaymentMethod[]
   items: Item[]
+  preorders?: Preorder[]
 }
 
 export type KindTotals = Record<MethodKind, number>
@@ -44,6 +46,9 @@ export interface Summary {
   cashGained: number
   creditGiven: number
   creditPaid: number
+  preorderIn: number // prepayments taken (minus refunds) in the period
+  expensesByKind: KindTotals
+  restockByKind: KindTotals
   stockChange: number // cost of goods sold + losses − restock: how much the shelf went down at cost
   daily: { day: string; ts: number; total: number }[]
   byCategory: { categoryId: string; total: number }[]
@@ -63,7 +68,7 @@ export function summarize(d: ReportData, start: number, end: number): Summary {
   const s: Summary = {
     salesTotal: 0, salesCount: 0, cogs: 0, gross: 0, discounts: 0, expenses: 0, losses: 0, net: 0,
     salesByKind: zero(), moneyInByKind: zero(), moneyIn: 0, restockSpend: 0, cashGained: 0,
-    creditGiven: 0, creditPaid: 0, stockChange: 0, daily: [], byCategory: [], best: [], bestSizes: [],
+    creditGiven: 0, creditPaid: 0, preorderIn: 0, expensesByKind: zero(), restockByKind: zero(), stockChange: 0, daily: [], byCategory: [], best: [], bestSizes: [],
   }
 
   const dailyMap = new Map<string, number>()
@@ -84,7 +89,7 @@ export function summarize(d: ReportData, start: number, end: number): Summary {
     s.salesCount += 1
     s.salesByKind[k] += sale.total
     if (k === 'credit') s.creditGiven += sale.total
-    else s.moneyInByKind[k] += sale.total
+    else s.moneyInByKind[k] += sale.total - (sale.prepaid ?? 0) // prepayments were counted when taken
     const dk = dayKey(sale.createdAt)
     dailyMap.set(dk, (dailyMap.get(dk) ?? 0) + sale.total)
     for (const l of sale.lines) {
@@ -92,7 +97,7 @@ export function summarize(d: ReportData, start: number, end: number): Summary {
       s.discounts += Math.max(0, (l.listPrice - l.unitPrice) * l.qty)
       const cat = itemById.get(l.itemId)?.categoryId ?? ''
       catMap.set(cat, (catMap.get(cat) ?? 0) + l.qty * l.unitPrice)
-      addBest(l.itemId, l.name, l.qty, l.qty * (l.unitPrice - l.unitCost))
+      if (l.itemId || l.name !== 'Delivery') addBest(l.itemId || `one:${l.name}`, l.name, l.qty, l.qty * (l.unitPrice - l.unitCost))
       const size = l.variantLabel.split(', ')[0]
       const item = itemById.get(l.itemId)
       if (item?.sizes.length && size) {
@@ -117,7 +122,7 @@ export function summarize(d: ReportData, start: number, end: number): Summary {
     s.cogs -= r.qty * line.unitCost
     const dk = dayKey(r.createdAt)
     dailyMap.set(dk, (dailyMap.get(dk) ?? 0) - r.refund)
-    addBest(line.itemId, line.name, -r.qty, -(r.refund - r.qty * line.unitCost))
+    addBest(line.itemId || `one:${line.name}`, line.name, -r.qty, -(r.refund - r.qty * line.unitCost))
   }
 
   for (const p of d.payments) {
@@ -127,12 +132,28 @@ export function summarize(d: ReportData, start: number, end: number): Summary {
     s.moneyInByKind[k === 'credit' ? 'cash' : k] += p.amount
   }
 
-  for (const e of d.expenses) if (inRange(e.date, start, end)) s.expenses += e.amount
+  for (const p of d.preorders ?? []) {
+    for (const pay of p.payments) {
+      if (!inRange(pay.date, start, end)) continue
+      const k = kind(pay.methodId)
+      s.moneyInByKind[k === 'credit' ? 'cash' : k] += pay.amount
+      s.preorderIn += pay.amount
+    }
+  }
+
+  for (const e of d.expenses) {
+    if (!inRange(e.date, start, end)) continue
+    s.expenses += e.amount
+    s.expensesByKind[kind(e.methodId)] += e.amount
+  }
 
   for (const m of d.moves) {
     if (!inRange(m.createdAt, start, end)) continue
     if (m.type === 'damaged' || m.type === 'lost') s.losses += Math.abs(m.qtyChange) * m.unitCost
-    if (m.type === 'restock') s.restockSpend += m.totalCost
+    if (m.type === 'restock') {
+      s.restockSpend += m.totalCost
+      s.restockByKind[kind(m.methodId ?? 'pm-cash')] += m.totalCost
+    }
   }
 
   s.gross = s.salesTotal - s.cogs
@@ -204,4 +225,9 @@ export function creditBalances(
 
 export function isLow(stockQty: number, item: Pick<Item, 'lowStockAt'>) {
   return stockQty <= item.lowStockAt
+}
+
+/** Cash that should be in the drawer: the float, plus cash taken, minus cash paid out. */
+export function expectedCash(s: Summary, openingFloat: number) {
+  return openingFloat + s.moneyInByKind.cash - s.expensesByKind.cash - s.restockByKind.cash
 }

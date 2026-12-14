@@ -1,10 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 export interface CartEntry {
-  itemId: string
-  variantId: string
+  itemId: string // '' for a one-off item that is not in her list
+  variantId: string // a made-up key for one-off items
   qty: number
   unitPrice: number // agreed price, santim
+  name?: string // one-off item
+  detail?: string // one-off item
+  unitCost?: number // one-off item: what she paid for it
 }
 
 interface CartCtx {

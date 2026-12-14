@@ -9,6 +9,7 @@ import { useApp } from '../lib/app'
 import { useCart } from '../lib/cart'
 import { useMethods } from '../lib/data'
 import { fmtBr, fmtNum } from '../lib/money'
+import { fmtQty, isMeasured, perUnit } from '../lib/units'
 
 export default function Checkout() {
   const { t, label } = useApp()
@@ -41,13 +42,30 @@ export default function Checkout() {
   }, [methods, methodId])
 
   const method = methods?.find((m) => m.id === methodId)
+  // One shape for her items and one-off items that are not in her list.
   const lines = useMemo(
     () =>
-      cart.lines.map((l, i) => ({ ...l, item: lookup?.items[i], variant: lookup?.variants[i] })).filter((l) => l.item && l.variant),
+      cart.lines
+        .map((l, i) => {
+          const item = l.itemId ? lookup?.items[i] : undefined
+          const variant = l.itemId ? lookup?.variants[i] : undefined
+          if (l.itemId && (!item || !variant)) return null
+          return {
+            ...l,
+            oneOff: !l.itemId,
+            title: item?.name ?? l.name ?? '',
+            sub: variant ? variantLabel(variant) : (l.detail ?? ''),
+            listPrice: item?.sellPrice ?? l.unitPrice,
+            lowestPrice: item?.lowestPrice,
+            max: variant ? variant.stockQty : Infinity,
+            unit: item?.unit,
+          }
+        })
+        .filter((l) => l !== null),
     [cart.lines, lookup],
   )
-  const total = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0)
-  const listTotal = lines.reduce((s, l) => s + l.qty * (l.item?.sellPrice ?? 0), 0)
+  const total = Math.round(lines.reduce((s, l) => s + l.qty * l.unitPrice, 0))
+  const listTotal = Math.round(lines.reduce((s, l) => s + l.qty * l.listPrice, 0))
   const off = listTotal - total
   const change = received - total
   const paymentMethods = (methods ?? []).filter((m) => m.kind !== 'credit')
@@ -69,8 +87,15 @@ export default function Checkout() {
     try {
       let customerId: string | undefined
       if (method.kind === 'credit') customerId = who === 'new' ? await saveCustomer({ name: newName, phone: newPhone }) : who
-      await createSale({
-        lines: lines.map((l) => ({ itemId: l.itemId, variantId: l.variantId, qty: l.qty, unitPrice: l.unitPrice })),
+      const sale = await createSale({
+        lines: lines.map((l) => ({
+          itemId: l.itemId,
+          variantId: l.variantId,
+          qty: l.qty,
+          unitPrice: l.unitPrice,
+          name: l.name,
+          unitCost: l.unitCost,
+        })),
         methodId: method.id,
         cashReceived: received || undefined,
         reference,
@@ -80,7 +105,10 @@ export default function Checkout() {
         paidNowMethodId: paidNowMethod,
       })
       cart.clear()
-      toast(t('Sale saved · {x}', { x: fmtBr(total) }))
+      toast(t('Sale saved · {x}', { x: fmtBr(total) }), {
+        label: t('Send receipt'),
+        run: () => navigate(`/sales/${sale.id}?receipt=1`),
+      })
       navigate('/sell', { replace: true })
     } catch (e) {
       toast(e instanceof Error ? t(e.message) : t('Something went wrong. Please try again.'))
@@ -94,6 +122,7 @@ export default function Checkout() {
 
   return (
     <Page
+      wide
       back="/sell"
       title={t('Checkout')}
       footer={
@@ -103,147 +132,201 @@ export default function Checkout() {
         </Button>
       }
     >
-      <section className="rounded-2xl border border-line bg-white px-3.5 pt-0.5 pb-3">
-        {lines.map((l) => {
-          const below = !!l.item!.lowestPrice && l.unitPrice < l.item!.lowestPrice
-          return (
-            <div key={l.variantId} className="border-b border-rule py-3">
-              <div className="flex items-baseline gap-2">
-                <p className="min-w-0 flex-1 text-[15px] font-semibold">
-                  {l.item!.name} <span className="text-[13px] font-medium text-muted">{variantLabel(l.variant!)}</span>
-                </p>
-                <p className="num text-base font-bold">{fmtBr(l.qty * l.unitPrice)}</p>
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 md:items-start md:gap-5">
+        <section className="rounded-2xl border border-line bg-white px-3.5 pt-0.5 pb-3">
+          {lines.map((l) => {
+            const below = !!l.lowestPrice && l.unitPrice < l.lowestPrice
+            const measured = isMeasured(l.unit)
+            return (
+              <div key={l.variantId} className="border-b border-rule py-3">
+                <div className="flex items-baseline gap-2">
+                  <p className="min-w-0 flex-1 text-[15px] font-semibold">
+                    {l.title} <span className="text-[13px] font-medium text-muted">{l.sub}</span>
+                    {l.oneOff && (
+                      <span className="ml-1 rounded-full bg-rule px-2 py-0.5 text-[11px] font-semibold text-muted">{t('one-off')}</span>
+                    )}
+                  </p>
+                  <p className="num text-base font-bold">{fmtBr(Math.round(l.qty * l.unitPrice))}</p>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <div className="w-[128px]">
+                    <MoneyInput
+                      value={l.unitPrice}
+                      onChange={(v) => cart.setPrice(l.variantId, v)}
+                      invalid={below}
+                      ariaLabel={t('Agreed price for {x}', { x: l.title })}
+                    />
+                  </div>
+                  {measured && <span className="text-[12.5px] text-muted">{perUnit(l.unit!, t)}</span>}
+                  {l.unitPrice !== l.listPrice && (
+                    <span className="text-[12.5px] text-muted">
+                      {t('was')} <s>{fmtNum(l.listPrice)}</s>
+                    </span>
+                  )}
+                  <span className="flex-1" />
+                  <Stepper value={l.qty} onChange={(q) => cart.setQty(l.variantId, q)} max={l.max} label={l.title} decimal={measured} />
+                </div>
+                {below && (
+                  <p className="mt-1.5 text-[12.5px] font-semibold text-warn">
+                    {t('Below your lowest price of {x}', {
+                      x: fmtBr(l.lowestPrice!),
+                    })}
+                  </p>
+                )}
+                {measured && (
+                  <p className="mt-1 text-[12px] text-muted">
+                    {fmtQty(l.qty)} {l.unit === 'kg' ? 'kg' : l.unit === 'litre' ? 'L' : 'm'}
+                  </p>
+                )}
               </div>
-              <div className="mt-2 flex items-center gap-2">
-                <div className="w-[128px]">
-                  <MoneyInput
-                    value={l.unitPrice}
-                    onChange={(v) => cart.setPrice(l.variantId, v)}
-                    invalid={below}
-                    ariaLabel={t('Agreed price for {x}', { x: l.item!.name })}
+            )
+          })}
+          <div className="flex items-baseline justify-between pt-3">
+            <span className="text-[15px] font-semibold">
+              {t('Total')}{' '}
+              {off > 0 && <span className="text-[12.5px] font-medium text-muted">{t('{x} off listed prices', { x: fmtBr(off) })}</span>}
+            </span>
+            <span className="num text-[30px] font-bold">{fmtBr(total)}</span>
+          </div>
+        </section>
+
+        <div className="flex flex-col gap-3.5">
+          <div>
+            <h2 className="mb-2 text-sm font-semibold text-muted">{t('How did they pay?')}</h2>
+            <Segmented
+              value={methodId}
+              onChange={setMethodId}
+              options={(methods ?? []).map((m) => ({
+                value: m.id,
+                label: label(m),
+              }))}
+            />
+          </div>
+
+          {method?.kind === 'cash' && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="received">{t('Amount received (optional)')}</Label>
+              <div className="flex gap-2">
+                <div className="min-w-0 flex-1">
+                  <MoneyInput id="received" value={received} onChange={setReceived} />
+                </div>
+                <div
+                  className={`flex min-w-0 flex-1 flex-col justify-center rounded-[14px] px-3 ${change >= 0 ? 'bg-brand-tint text-brand-dark' : 'bg-warn-tint text-warn'}`}
+                >
+                  <span className="text-xs font-semibold">
+                    {received === 0 ? t('Change due') : change >= 0 ? t('Change due') : t('Still to pay')}
+                  </span>
+                  <span className="num text-xl font-bold">{fmtBr(received === 0 ? 0 : Math.abs(change))}</span>
+                </div>
+              </div>
+              <div className="flex gap-1.5">
+                {quick.map((v, i) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setReceived(v)}
+                    className="h-10 flex-1 rounded-xl border border-line bg-white text-[13.5px] font-semibold"
+                  >
+                    {i === 0 ? t('Exact') : fmtNum(v)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {method?.kind === 'bank' && (method.banks?.length ?? 0) > 0 && (
+            <div>
+              <h2 className="mb-2 text-sm font-semibold text-muted">{t('Which bank? (optional)')}</h2>
+              <div className="flex flex-wrap gap-1.5">
+                {method.banks!.map((b) => (
+                  <Chip key={b} on={bank === b} onClick={() => setBank(bank === b ? '' : b)}>
+                    {b === 'Other' ? t('Other') : b}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(method?.kind === 'mobile' || method?.kind === 'bank') && (
+            <div>
+              <Label htmlFor="ref">
+                {method.kind === 'mobile' ? t('Transaction number (optional)') : t('Bank transfer reference (optional)')}
+              </Label>
+              <TextInput
+                id="ref"
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                autoCapitalize="characters"
+                className="tracking-wide"
+              />
+              <p className="mt-2 text-[13px] text-muted">
+                {t('Check the payment message shows {x} before saving.', {
+                  x: fmtBr(total),
+                })}
+              </p>
+            </div>
+          )}
+
+          {method?.kind === 'credit' && (
+            <div className="flex flex-col gap-3">
+              <div>
+                <h2 className="mb-2 text-sm font-semibold text-muted">{t('Who is buying on credit?')}</h2>
+                <div className="flex flex-wrap gap-1.5">
+                  {customers?.map((c) => (
+                    <Chip key={c.id} on={who === c.id} onClick={() => setWho(c.id)}>
+                      {c.name}
+                    </Chip>
+                  ))}
+                  <Chip on={who === 'new'} onClick={() => setWho('new')}>
+                    + {t('New person')}
+                  </Chip>
+                </div>
+              </div>
+              {who === 'new' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <TextInput
+                    aria-label={t('Name')}
+                    placeholder={t('Name')}
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    autoFocus
+                  />
+                  <TextInput
+                    aria-label={t('Phone (optional)')}
+                    placeholder={t('Phone (optional)')}
+                    inputMode="tel"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
                   />
                 </div>
-                {l.unitPrice !== l.item!.sellPrice && (
-                  <span className="text-[12.5px] text-muted">
-                    {t('was')} <s>{fmtNum(l.item!.sellPrice)}</s>
-                  </span>
-                )}
-                <span className="flex-1" />
-                <Stepper
-                  value={l.qty}
-                  onChange={(q) => cart.setQty(l.variantId, q)}
-                  max={l.variant!.stockQty}
-                  label={l.item!.name}
-                />
-              </div>
-              {below && (
-                <p className="mt-1.5 text-[12.5px] font-semibold text-warn">
-                  {t('Below your lowest price of {x}', { x: fmtBr(l.item!.lowestPrice!) })}
-                </p>
               )}
+              <div>
+                <Label htmlFor="paidnow">{t('Paying now (optional)')}</Label>
+                <MoneyInput id="paidnow" value={paidNow} onChange={setPaidNow} />
+              </div>
+              {paidNow > 0 && (
+                <Segmented
+                  small
+                  value={paidNowMethod}
+                  onChange={setPaidNowMethod}
+                  options={paymentMethods.map((m) => ({
+                    value: m.id,
+                    label: label(m),
+                  }))}
+                />
+              )}
+              <p className="rounded-xl bg-warn-tint px-3 py-2.5 text-[13.5px] leading-snug text-warn-ink">
+                {who
+                  ? t('{x} will be added to what {name} owes.', {
+                      x: fmtBr(Math.max(0, total - paidNow)),
+                      name: who === 'new' ? newName.trim() || t('the new person') : (customers?.find((c) => c.id === who)?.name ?? ''),
+                    })
+                  : t('Choose who is buying on credit')}
+              </p>
             </div>
-          )
-        })}
-        <div className="flex items-baseline justify-between pt-3">
-          <span className="text-[15px] font-semibold">
-            {t('Total')}{' '}
-            {off > 0 && <span className="text-[12.5px] font-medium text-muted">{t('{x} off listed prices', { x: fmtBr(off) })}</span>}
-          </span>
-          <span className="num text-[30px] font-bold">{fmtBr(total)}</span>
+          )}
         </div>
-      </section>
-
-      <div>
-        <h2 className="mb-2 text-sm font-semibold text-muted">{t('How did they pay?')}</h2>
-        <Segmented value={methodId} onChange={setMethodId} options={(methods ?? []).map((m) => ({ value: m.id, label: label(m) }))} />
       </div>
-
-      {method?.kind === 'cash' && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="received">{t('Amount received (optional)')}</Label>
-          <div className="flex gap-2">
-            <div className="min-w-0 flex-1">
-              <MoneyInput id="received" value={received} onChange={setReceived} />
-            </div>
-            <div className={`flex min-w-0 flex-1 flex-col justify-center rounded-[14px] px-3 ${change >= 0 ? 'bg-brand-tint text-brand-dark' : 'bg-warn-tint text-warn'}`}>
-              <span className="text-xs font-semibold">{received === 0 ? t('Change due') : change >= 0 ? t('Change due') : t('Still to pay')}</span>
-              <span className="num text-xl font-bold">{fmtBr(received === 0 ? 0 : Math.abs(change))}</span>
-            </div>
-          </div>
-          <div className="flex gap-1.5">
-            {quick.map((v, i) => (
-              <button key={v} type="button" onClick={() => setReceived(v)} className="h-10 flex-1 rounded-xl border border-line bg-white text-[13.5px] font-semibold">
-                {i === 0 ? t('Exact') : fmtNum(v)}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {method?.kind === 'bank' && (method.banks?.length ?? 0) > 0 && (
-        <div>
-          <h2 className="mb-2 text-sm font-semibold text-muted">{t('Which bank? (optional)')}</h2>
-          <div className="flex flex-wrap gap-1.5">
-            {method.banks!.map((b) => (
-              <Chip key={b} on={bank === b} onClick={() => setBank(bank === b ? '' : b)}>
-                {b === 'Other' ? t('Other') : b}
-              </Chip>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {(method?.kind === 'mobile' || method?.kind === 'bank') && (
-        <div>
-          <Label htmlFor="ref">{method.kind === 'mobile' ? t('Transaction number (optional)') : t('Bank transfer reference (optional)')}</Label>
-          <TextInput id="ref" value={reference} onChange={(e) => setReference(e.target.value)} autoCapitalize="characters" className="tracking-wide" />
-          <p className="mt-2 text-[13px] text-muted">{t('Check the payment message shows {x} before saving.', { x: fmtBr(total) })}</p>
-        </div>
-      )}
-
-      {method?.kind === 'credit' && (
-        <div className="flex flex-col gap-3">
-          <div>
-            <h2 className="mb-2 text-sm font-semibold text-muted">{t('Who is buying on credit?')}</h2>
-            <div className="flex flex-wrap gap-1.5">
-              {customers?.map((c) => (
-                <Chip key={c.id} on={who === c.id} onClick={() => setWho(c.id)}>
-                  {c.name}
-                </Chip>
-              ))}
-              <Chip on={who === 'new'} onClick={() => setWho('new')}>
-                + {t('New person')}
-              </Chip>
-            </div>
-          </div>
-          {who === 'new' && (
-            <div className="grid grid-cols-2 gap-2">
-              <TextInput aria-label={t('Name')} placeholder={t('Name')} value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
-              <TextInput aria-label={t('Phone (optional)')} placeholder={t('Phone (optional)')} inputMode="tel" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
-            </div>
-          )}
-          <div>
-            <Label htmlFor="paidnow">{t('Paying now (optional)')}</Label>
-            <MoneyInput id="paidnow" value={paidNow} onChange={setPaidNow} />
-          </div>
-          {paidNow > 0 && (
-            <Segmented
-              small
-              value={paidNowMethod}
-              onChange={setPaidNowMethod}
-              options={paymentMethods.map((m) => ({ value: m.id, label: label(m) }))}
-            />
-          )}
-          <p className="rounded-xl bg-warn-tint px-3 py-2.5 text-[13.5px] leading-snug text-warn-ink">
-            {who
-              ? t('{x} will be added to what {name} owes.', {
-                  x: fmtBr(Math.max(0, total - paidNow)),
-                  name: who === 'new' ? newName.trim() || t('the new person') : (customers?.find((c) => c.id === who)?.name ?? ''),
-                })
-              : t('Choose who is buying on credit')}
-          </p>
-        </div>
-      )}
     </Page>
   )
 }

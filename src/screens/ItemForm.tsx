@@ -2,12 +2,14 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Camera, Check, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Button, Chip, Label, MoneyInput, Page, Segmented, TextInput, useObjectUrl, useUi } from '../components/ui'
+import { NewCategorySheet } from '../components/pickers'
+import { Button, Chip, ChipRow, DateField, Label, MoneyInput, Page, TextInput, useObjectUrl, useUi } from '../components/ui'
 import { db, type Unit } from '../db/db'
 import { saveItem, variantKey } from '../db/logic'
 import { tintFor, useApp } from '../lib/app'
 import { useCategories } from '../lib/data'
 import { shrinkPhoto } from '../lib/photo'
+import { UNITS, fmtQty, isMeasured, parseQty, perUnit, unitName } from '../lib/units'
 
 const PRESETS: { label: string; sizes: string[] }[] = [
   { label: '36–41', sizes: ['36', '37', '38', '39', '40', '41'] },
@@ -37,6 +39,8 @@ export default function ItemForm() {
   const [lowTouched, setLowTouched] = useState(false)
   const [stock, setStock] = useState<Record<string, number>>({})
   const [photo, setPhoto] = useState<Blob | null | undefined>(undefined) // undefined = unchanged
+  const [expiry, setExpiry] = useState<number | undefined>()
+  const [addingCat, setAddingCat] = useState(false)
   const [saving, setSaving] = useState(false)
   const loaded = useRef(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -54,6 +58,7 @@ export default function ItemForm() {
       setColours(existing.colours)
       setLowAt(existing.lowStockAt)
       setLowTouched(true)
+      setExpiry(existing.expiryDate)
     }
   }, [existing])
 
@@ -71,6 +76,8 @@ export default function ItemForm() {
   if (existing === null) return <Navigate to="/items" replace />
   if (editing && !existing) return null
 
+  const measured = isMeasured(unit)
+  const per = measured ? ` ${perUnit(unit, t)}` : ''
   const combos: [string, string][] = []
   for (const s of sizes.length ? sizes : ['']) for (const c of colours.length ? colours : ['']) combos.push([s, c])
   const valid = name.trim() && categoryId && sell > 0
@@ -88,13 +95,16 @@ export default function ItemForm() {
         buyPrice: buy,
         lowestPrice: lowest || undefined,
         lowStockAt: Math.max(0, lowAt),
-        sizes,
+        sizes: measured ? [] : sizes,
         colours,
         photo,
+        expiryDate: expiry ?? null,
         openingStock: editing ? undefined : stock,
       })
       toast(editing ? t('Item saved') : t('Item added'))
-      navigate(editing ? `/items/${savedId}` : `/items/${savedId}`, { replace: true })
+      navigate(editing ? `/items/${savedId}` : `/items/${savedId}`, {
+        replace: true,
+      })
     } catch {
       toast(t('Something went wrong. Please try again.'))
       setSaving(false)
@@ -122,7 +132,11 @@ export default function ItemForm() {
           style={{ background: tint, color: ink }}
           aria-label={shownPhoto ? t('Change photo') : t('Add photo')}
         >
-          {shownPhoto ? <img src={shownPhoto} alt="" className="size-full object-cover" /> : <Camera size={30} strokeWidth={1.8} aria-hidden />}
+          {shownPhoto ? (
+            <img src={shownPhoto} alt="" className="size-full object-cover" />
+          ) : (
+            <Camera size={30} strokeWidth={1.8} aria-hidden />
+          )}
         </button>
         <div className="flex flex-col items-start gap-1">
           <button type="button" onClick={() => fileRef.current?.click()} className="h-10 text-[15px] font-semibold text-brand">
@@ -160,36 +174,41 @@ export default function ItemForm() {
 
       <div>
         <h2 className="mb-2 text-sm font-semibold text-muted">{t('Category')}</h2>
-        <div className="flex flex-wrap gap-1.5">
+        <ChipRow>
           {cats?.map((c) => (
             <Chip key={c.id} on={categoryId === c.id} onClick={() => setCategoryId(c.id)}>
               {label(c)}
             </Chip>
           ))}
-        </div>
+          <button
+            type="button"
+            onClick={() => setAddingCat(true)}
+            className="h-9 flex-none rounded-full border border-dashed border-[#b9c1bb] px-3.5 text-[13.5px] font-semibold text-brand"
+          >
+            + {t('New category')}
+          </button>
+        </ChipRow>
       </div>
 
       <div>
-        <h2 className="mb-2 text-sm font-semibold text-muted">{t('Counted in')}</h2>
-        <Segmented
-          small
-          value={unit}
-          onChange={setUnit}
-          options={[
-            { value: 'piece', label: t('Pieces') },
-            { value: 'pair', label: t('Pairs') },
-            { value: 'set', label: t('Sets') },
-          ]}
-        />
+        <h2 className="mb-2 text-sm font-semibold text-muted">{t('Sold by')}</h2>
+        <ChipRow>
+          {UNITS.map((u) => (
+            <Chip key={u} on={unit === u} onClick={() => setUnit(u)}>
+              {unitName(u, t)}
+            </Chip>
+          ))}
+        </ChipRow>
+        {measured && <p className="mt-2 text-[12.5px] text-muted">{t('You can sell part amounts, like 0.5 or 1.25.')}</p>}
       </div>
 
       <div className="grid grid-cols-2 gap-2.5">
         <div>
-          <Label htmlFor="sell">{t('Selling price')}</Label>
+          <Label htmlFor="sell">{t('Selling price') + per}</Label>
           <MoneyInput id="sell" value={sell} onChange={setSell} />
         </div>
         <div>
-          <Label htmlFor="buy">{t('Buying price')}</Label>
+          <Label htmlFor="buy">{t('Buying price') + per}</Label>
           <MoneyInput id="buy" value={buy} onChange={setBuy} />
         </div>
       </div>
@@ -198,43 +217,43 @@ export default function ItemForm() {
         <MoneyInput id="lowest" value={lowest} onChange={setLowest} />
       </div>
 
-      <ListEditor
-        title={t('Sizes (optional)')}
-        hint={t('e.g. 38 or M')}
-        values={sizes}
-        onChange={setSizes}
-        presets={PRESETS}
-      />
+      {!measured && (
+        <ListEditor title={t('Sizes (optional)')} hint={t('e.g. 38 or M')} values={sizes} onChange={setSizes} presets={PRESETS} />
+      )}
       <ListEditor title={t('Colours (optional)')} hint={t('e.g. Black')} values={colours} onChange={setColours} />
+
+      <div>
+        <DateField label={t('Expiry date (optional)')} value={expiry} onChange={setExpiry} optional />
+        <p className="mt-1.5 text-[12.5px] text-muted">{t('For cosmetics, food or medicine. You get a warning before it expires.')}</p>
+      </div>
 
       {!editing && (
         <div>
           <h2 className="mb-2 text-sm font-semibold text-muted">{t('How many do you have now?')}</h2>
           {combos.length === 1 ? (
-            <TextInput
-              inputMode="numeric"
-              aria-label={t('Stock')}
-              value={stock[variantKey('', '')] || ''}
-              placeholder="0"
-              onChange={(e) => setStock({ [variantKey('', '')]: Number.parseInt(e.target.value.replace(/\D/g, ''), 10) || 0 })}
+            <QtyBox
+              decimal={measured}
+              label={t('Stock')}
+              value={stock[variantKey('', '')] ?? 0}
+              onChange={(n) => setStock({ [variantKey('', '')]: n })}
+              className="h-[52px] w-full rounded-[14px] border border-line bg-white px-3.5 text-[16px] outline-none focus:border-ink"
             />
           ) : (
             <div className="flex flex-col gap-3">
               {(colours.length ? colours : ['']).map((c) => (
                 <div key={c}>
                   {c && <p className="mb-1.5 text-[13.5px] font-semibold">{c}</p>}
-                  <div className="grid grid-cols-4 gap-2">
-                    {(sizes.length ? sizes : ['']).map((sz) => {
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                    {(sizes.length && !measured ? sizes : ['']).map((sz) => {
                       const key = variantKey(sz, c)
                       return (
                         <label key={key} className="flex h-[52px] flex-col justify-center rounded-xl border border-line bg-white px-2.5">
                           <span className="truncate text-[11.5px] font-semibold text-muted">{sz || c}</span>
-                          <input
-                            inputMode="numeric"
-                            aria-label={[sz, c].filter(Boolean).join(' ')}
-                            value={stock[key] || ''}
-                            placeholder="0"
-                            onChange={(e) => setStock({ ...stock, [key]: Number.parseInt(e.target.value.replace(/\D/g, ''), 10) || 0 })}
+                          <QtyBox
+                            decimal={measured}
+                            label={[sz, c].filter(Boolean).join(' ')}
+                            value={stock[key] ?? 0}
+                            onChange={(n) => setStock({ ...stock, [key]: n })}
                             className="num w-full bg-transparent text-lg leading-tight font-bold outline-none"
                           />
                         </label>
@@ -253,17 +272,19 @@ export default function ItemForm() {
         <label htmlFor="low" className="text-sm font-semibold text-muted">
           {sizes.length || colours.length ? t('Warn me when a size has this many or fewer') : t('Warn me when stock is this many or fewer')}
         </label>
-        <input
+        <QtyBox
           id="low"
-          inputMode="numeric"
-          value={String(lowAt)}
-          onChange={(e) => {
+          decimal={measured}
+          label={t('Low stock warning')}
+          value={lowAt}
+          onChange={(n) => {
             setLowTouched(true)
-            setLowAt(Number.parseInt(e.target.value.replace(/\D/g, ''), 10) || 0)
+            setLowAt(n)
           }}
           className="num h-12 w-16 rounded-xl border border-line bg-white text-center text-lg font-bold outline-none"
         />
       </div>
+      <NewCategorySheet open={addingCat} onClose={() => setAddingCat(false)} kind="item" onAdded={setCategoryId} />
     </Page>
   )
 }
@@ -284,7 +305,10 @@ function ListEditor({
   const { t } = useApp()
   const [text, setText] = useState('')
   const add = () => {
-    const parts = text.split(presets ? /[,\s]+/ : /,+/).map((s) => s.trim()).filter(Boolean)
+    const parts = text
+      .split(presets ? /[,\s]+/ : /,+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
     if (!parts.length) return
     onChange([...values, ...parts.filter((p) => !values.some((v) => v.toLowerCase() === p.toLowerCase()))])
     setText('')
@@ -329,12 +353,55 @@ function ListEditor({
       {presets && values.length === 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {presets.map((p) => (
-            <button key={p.label} type="button" onClick={() => onChange(p.sizes)} className="h-9 rounded-full border border-dashed border-[#c9cfc9] px-3 text-[13px] font-semibold text-muted">
+            <button
+              key={p.label}
+              type="button"
+              onClick={() => onChange(p.sizes)}
+              className="h-9 rounded-full border border-dashed border-[#c9cfc9] px-3 text-[13px] font-semibold text-muted"
+            >
               {p.label}
             </button>
           ))}
         </div>
       )}
     </div>
+  )
+}
+
+/** A number box that also takes part amounts (2.5) for kg, litres and metres. */
+function QtyBox({
+  value,
+  onChange,
+  decimal,
+  label,
+  className,
+  id,
+}: {
+  value: number
+  onChange: (n: number) => void
+  decimal: boolean
+  label: string
+  className: string
+  id?: string
+}) {
+  const [text, setText] = useState(value ? fmtQty(value) : '')
+  useEffect(() => {
+    if (parseQty(text) !== value) setText(value ? fmtQty(value) : '')
+    // Only follow changes made from outside this box.
+  }, [value])
+  return (
+    <input
+      id={id}
+      inputMode={decimal ? 'decimal' : 'numeric'}
+      aria-label={label}
+      placeholder="0"
+      value={text}
+      onChange={(e) => {
+        const raw = decimal ? e.target.value.replace(/[^0-9.,]/g, '') : e.target.value.replace(/\D/g, '')
+        setText(raw)
+        onChange(decimal ? parseQty(raw) : Number.parseInt(raw, 10) || 0)
+      }}
+      className={className}
+    />
   )
 }

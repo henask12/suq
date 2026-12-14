@@ -50,9 +50,10 @@ export async function restoreBackup(f: Blob) {
   await db.transaction('rw', ALL_TABLES.map((n) => db.table(n)), async () => {
     for (const name of ALL_TABLES) {
       const rows = data.tables[name]
-      if (!Array.isArray(rows)) continue
+      // Older backups have no preorders, orders, cash-ups or repeating bills: those start empty.
+      if (!Array.isArray(rows) && name === 'settings') continue
       await db.table(name).clear()
-      await db.table(name).bulkAdd(rows)
+      if (Array.isArray(rows) && rows.length) await db.table(name).bulkAdd(rows)
     }
   })
 }

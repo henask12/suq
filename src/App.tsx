@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { UiProvider } from './components/ui'
 import { ensureDefaults } from './db/seed'
 import { AppProvider, useApp, useSettings } from './lib/app'
 import { CartProvider } from './lib/cart'
+import CashUp from './screens/CashUp'
 import Checkout from './screens/Checkout'
 import CreditBook from './screens/CreditBook'
 import CustomerDetail from './screens/CustomerDetail'
@@ -13,7 +14,11 @@ import Expenses from './screens/Expenses'
 import Home from './screens/Home'
 import ItemDetail from './screens/ItemDetail'
 import ItemForm from './screens/ItemForm'
+import LockScreen from './screens/LockScreen'
 import Items from './screens/Items'
+import PreorderDetail from './screens/PreorderDetail'
+import PreorderForm from './screens/PreorderForm'
+import Preorders from './screens/Preorders'
 import Reports from './screens/Reports'
 import Restock from './screens/Restock'
 import SaleDetail from './screens/SaleDetail'
@@ -22,10 +27,34 @@ import Sell from './screens/Sell'
 import Settings from './screens/Settings'
 import Setup from './screens/Setup'
 import StockAdjust from './screens/StockAdjust'
+import SupplierOrderDetail from './screens/SupplierOrderDetail'
+import SupplierOrderForm from './screens/SupplierOrderForm'
+import SupplierOrders from './screens/SupplierOrders'
 
 export default function App() {
   const [ready, setReady] = useState(false)
   const settings = useSettings()
+  const [unlocked, setUnlocked] = useState(false)
+  const hiddenAt = useRef(0)
+  const unlock = useCallback(() => setUnlocked(true), [])
+  const lastPin = useRef<string | undefined>(undefined)
+
+  // Turning the PIN on from Settings should not lock her out straight away.
+  useEffect(() => {
+    if (settings === undefined) return
+    if (lastPin.current === '' && settings.pinHash) setUnlocked(true)
+    lastPin.current = settings.pinHash
+  }, [settings])
+
+  // Lock again when the app comes back after more than a minute away.
+  useEffect(() => {
+    const onVis = () => {
+      if (document.hidden) hiddenAt.current = Date.now()
+      else if (hiddenAt.current && Date.now() - hiddenAt.current > 60_000) setUnlocked(false)
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
 
   useEffect(() => {
     ensureDefaults().then(() => setReady(true))
@@ -41,9 +70,15 @@ export default function App() {
   }, [settings])
 
   if (!ready || !settings) return null
+  // A PIN set just now (in Settings or by restoring a backup) does not lock her out mid-task.
+  const justSet = lastPin.current === '' && !!settings.pinHash
+  const locked = !!settings.pinHash && settings.setupDone && !unlocked && !justSet
 
   return (
     <AppProvider settings={settings}>
+      {locked ? (
+        <LockScreen onUnlock={unlock} />
+      ) : (
       <UiProvider>
         <CartProvider>
           <HashRouter>
@@ -67,6 +102,14 @@ export default function App() {
                 <Route path="/credit" element={<CreditBook />} />
                 <Route path="/credit/:id" element={<CustomerDetail />} />
                 <Route path="/settings" element={<Settings />} />
+                <Route path="/cashup" element={<CashUp />} />
+                <Route path="/preorders" element={<Preorders />} />
+                <Route path="/preorders/new" element={<PreorderForm />} />
+                <Route path="/preorders/:id" element={<PreorderDetail />} />
+                <Route path="/preorders/:id/edit" element={<PreorderForm />} />
+                <Route path="/orders" element={<SupplierOrders />} />
+                <Route path="/orders/new" element={<SupplierOrderForm />} />
+                <Route path="/orders/:id" element={<SupplierOrderDetail />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             ) : (
@@ -76,6 +119,7 @@ export default function App() {
           <UpdateBanner />
         </CartProvider>
       </UiProvider>
+      )}
     </AppProvider>
   )
 }
