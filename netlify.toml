@@ -1,0 +1,4 @@
+# Lets Netlify build the app straight from GitHub.
+[build]
+  command = "npm run build"
+  publish = "dist"

@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #15201a;
+  --color-muted: #5b655f;
+  --color-faint: #7a827d;
+  --color-ground: #f4f5f2;
+  --color-line: #e2e5e0;
+  --color-rule: #eef0ec;
+  --color-seg: #e7eae5;
+  --color-brand: #0e7a4c;
+  --color-brand-dark: #0a5c39;
+  --color-brand-tint: #e3f2ea;
+  --color-brand-soft: #f1f9f4;
+  --color-brand-bright: #5be3a6;
+  --color-warn: #8a4f00;
+  --color-warn-ink: #5a3a00;
+  --color-warn-tint: #fdf1dc;
+  --color-danger: #b3261e;
+  --color-danger-tint: #fbe3e1;
+  --color-night: #15201a;
+  --color-night-2: #22302a;
+  --color-night-muted: #c5d0c9;
+  --color-bank: #8db4ff;
+  --color-credit: #e9a23b;
+  --font-sans: Inter, "Noto Sans Ethiopic", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", Inter, "Noto Sans Ethiopic", sans-serif;
+}
+
+@utility num {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-ground text-ink font-sans antialiased;
+    overscroll-behavior-y: none;
+  }
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+  button:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.anim-sheet {
+  animation: sheet-in 0.22s ease-out;
+}
+.anim-fade {
+  animation: fade-in 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim-sheet,
+  .anim-fade {
+    animation: none;
+  }
+}
