@@ -63,7 +63,7 @@ export default function Sell() {
         />
       </label>
 
-      <ChipRow>
+      <ChipRow bleed>
         <Chip on={cat === 'all'} onClick={() => setCat('all')}>
           {t('All')}
         </Chip>

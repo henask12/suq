@@ -80,7 +80,7 @@ export default function Setup() {
 
       <div>
         <h2 className="mb-2 text-sm font-semibold text-muted">{t('What do you sell? Pick all that fit.')}</h2>
-        <ChipRow>
+        <ChipRow wrap>
           {SHOP_TYPES.map((x) => (
             <Chip key={x.id} on={types.includes(x.id)} onClick={() => setTypes(types.includes(x.id) ? types.filter((y) => y !== x.id) : [...types, x.id])}>
               {lang === 'am' ? x.nameAm : t(x.name)}

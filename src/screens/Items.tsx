@@ -88,7 +88,7 @@ export default function Items() {
         />
       </label>
 
-      <ChipRow>
+      <ChipRow bleed>
         <Chip on={filter === 'all'} onClick={() => setFilter('all')}>
           {t('All')} {active.length}
         </Chip>

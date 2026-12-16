@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Camera, Check, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Camera, Check, ImagePlus, Upload, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { NewCategorySheet } from '../components/pickers'
 import { Button, Chip, ChipRow, DateField, Label, MoneyInput, Page, TextInput, useObjectUrl, useUi } from '../components/ui'
@@ -43,7 +43,18 @@ export default function ItemForm() {
   const [addingCat, setAddingCat] = useState(false)
   const [saving, setSaving] = useState(false)
   const loaded = useRef(false)
-  const fileRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const galleryRef = useRef<HTMLInputElement>(null)
+  const pickPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    try {
+      setPhoto(await shrinkPhoto(f))
+    } catch {
+      toast(t('That photo could not be opened.'))
+    }
+  }
 
   useEffect(() => {
     if (existing && !loaded.current) {
@@ -127,7 +138,7 @@ export default function ItemForm() {
       <div className="flex items-center gap-3.5">
         <button
           type="button"
-          onClick={() => fileRef.current?.click()}
+          onClick={() => galleryRef.current?.click()}
           className="relative flex size-24 flex-none items-center justify-center overflow-hidden rounded-2xl"
           style={{ background: tint, color: ink }}
           aria-label={shownPhoto ? t('Change photo') : t('Add photo')}
@@ -135,36 +146,37 @@ export default function ItemForm() {
           {shownPhoto ? (
             <img src={shownPhoto} alt="" className="size-full object-cover" />
           ) : (
-            <Camera size={30} strokeWidth={1.8} aria-hidden />
+            <ImagePlus size={30} strokeWidth={1.8} aria-hidden />
           )}
         </button>
-        <div className="flex flex-col items-start gap-1">
-          <button type="button" onClick={() => fileRef.current?.click()} className="h-10 text-[15px] font-semibold text-brand">
-            {shownPhoto ? t('Change photo') : t('Take or choose a photo')}
-          </button>
+        <div className="flex min-w-0 flex-col items-start gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => cameraRef.current?.click()}
+              className="hidden h-10 items-center gap-1.5 rounded-xl border border-line bg-white px-3 text-[14px] font-semibold pointer-coarse:flex"
+            >
+              <Camera size={17} aria-hidden />
+              {t('Take photo')}
+            </button>
+            <button
+              type="button"
+              onClick={() => galleryRef.current?.click()}
+              className="flex h-10 items-center gap-1.5 rounded-xl border border-line bg-white px-3 text-[14px] font-semibold"
+            >
+              <Upload size={17} aria-hidden />
+              {t('Upload photo')}
+            </button>
+          </div>
           {shownPhoto && (
-            <button type="button" onClick={() => setPhoto(null)} className="h-9 text-sm font-semibold text-muted">
+            <button type="button" onClick={() => setPhoto(null)} className="h-8 text-sm font-semibold text-muted">
               {t('Remove photo')}
             </button>
           )}
         </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="hidden"
-          onChange={async (e) => {
-            const f = e.target.files?.[0]
-            e.target.value = ''
-            if (!f) return
-            try {
-              setPhoto(await shrinkPhoto(f))
-            } catch {
-              toast(t('That photo could not be opened.'))
-            }
-          }}
-        />
+        {/* The camera opens straight away; the other one lets her pick from the gallery or files. */}
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={pickPhoto} />
+        <input ref={galleryRef} type="file" accept="image/*" className="hidden" onChange={pickPhoto} />
       </div>
 
       <div>
@@ -173,20 +185,18 @@ export default function ItemForm() {
       </div>
 
       <div>
-        <h2 className="mb-2 text-sm font-semibold text-muted">{t('Category')}</h2>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-muted">{t('Category')}</h2>
+          <button type="button" onClick={() => setAddingCat(true)} className="h-8 text-[13.5px] font-semibold text-brand">
+            + {t('New category')}
+          </button>
+        </div>
         <ChipRow>
           {cats?.map((c) => (
             <Chip key={c.id} on={categoryId === c.id} onClick={() => setCategoryId(c.id)}>
               {label(c)}
             </Chip>
           ))}
-          <button
-            type="button"
-            onClick={() => setAddingCat(true)}
-            className="h-9 flex-none rounded-full border border-dashed border-[#b9c1bb] px-3.5 text-[13.5px] font-semibold text-brand"
-          >
-            + {t('New category')}
-          </button>
         </ChipRow>
       </div>
 

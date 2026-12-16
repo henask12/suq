@@ -3,7 +3,7 @@ import { Check, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { NewCategorySheet } from '../components/pickers'
-import { Button, DateField, Label, MoneyInput, Page, Segmented, TextInput, useUi } from '../components/ui'
+import { Button, Chip, ChipRow, DateField, Label, MoneyInput, Page, Segmented, TextInput, useUi } from '../components/ui'
 import { db } from '../db/db'
 import { deleteExpense, nextDue, saveExpense, saveRecurring } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -104,29 +104,19 @@ export default function ExpenseForm() {
       </div>
 
       <div>
-        <h2 className="mb-2 text-sm font-semibold text-muted">{t('Category')}</h2>
-        <div className="grid grid-cols-2 gap-2">
-          {cats?.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              aria-pressed={categoryId === c.id}
-              onClick={() => setCategoryId(c.id)}
-              className={`min-h-12 rounded-xl px-3.5 py-2 text-left text-[14.5px] font-semibold ${
-                categoryId === c.id ? 'bg-night text-white' : 'bg-white shadow-[inset_0_0_0_1px_var(--color-line)]'
-              }`}
-            >
-              {label(c)}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setAddingCat(true)}
-            className="min-h-12 rounded-xl border border-dashed border-[#b9c1bb] px-3.5 py-2 text-left text-[14.5px] font-semibold text-brand"
-          >
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-muted">{t('Category')}</h2>
+          <button type="button" onClick={() => setAddingCat(true)} className="h-8 text-[13.5px] font-semibold text-brand">
             + {t('New category')}
           </button>
         </div>
+        <ChipRow>
+          {cats?.map((c) => (
+            <Chip key={c.id} on={categoryId === c.id} onClick={() => setCategoryId(c.id)}>
+              {label(c)}
+            </Chip>
+          ))}
+        </ChipRow>
       </div>
 
       <div>

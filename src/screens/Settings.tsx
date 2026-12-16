@@ -594,7 +594,7 @@ function ShopEditor({ open, onClose }: { open: boolean; onClose: () => void }) {
         <p className="text-sm text-muted">
           {t('Pick everything you sell. Starter categories are added for each, and nothing is removed.')}
         </p>
-        <ChipRow>
+        <ChipRow wrap>
           {SHOP_TYPES.map((x) => (
             <Chip
               key={x.id}

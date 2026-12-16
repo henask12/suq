@@ -54,7 +54,7 @@ export default function Preorders() {
         </button>
       }
     >
-      <ChipRow>
+      <ChipRow bleed>
         <Chip on={tab === 'open'} onClick={() => setTab('open')}>
           {t('Open')} {open.length}
         </Chip>

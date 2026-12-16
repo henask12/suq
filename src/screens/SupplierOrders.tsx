@@ -36,7 +36,7 @@ export default function SupplierOrders() {
       }
     >
       <p className="-mt-1.5 text-sm text-muted">{t('A log of new stock you ordered from suppliers. Mark an order received and the stock goes up.')}</p>
-      <ChipRow>
+      <ChipRow bleed>
         <Chip on={tab === 'ordered'} onClick={() => setTab('ordered')}>
           {t('Waiting')} {waiting}
         </Chip>

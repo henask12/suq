@@ -2,6 +2,8 @@ import {
   ArrowLeft,
   CalendarDays,
   ChartColumn,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Coins,
   HandCoins,
@@ -180,8 +182,93 @@ function SideNav() {
 }
 
 /** Chips that wrap onto a second line instead of running off the edge. */
-export function ChipRow({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap gap-2">{children}</div>
+/**
+ * One line of chips that scrolls sideways. Edges fade where there is more to see, and on a
+ * computer arrow buttons and the mouse wheel move it. The chosen chip is kept in view.
+ * `bleed` lets a page-level row run to the screen edge on a phone. `wrap` is for short
+ * lists that should all be visible at once.
+ */
+export function ChipRow({ children, bleed = false, wrap = false }: { children: ReactNode; bleed?: boolean; wrap?: boolean }) {
+  const { t } = useApp()
+  const ref = useRef<HTMLDivElement>(null)
+  const [edge, setEdge] = useState({ left: false, right: false })
+  const chosen = useRef<string | null>(null)
+
+  const measure = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    const left = el.scrollLeft > 2
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+    setEdge((e) => (e.left === left && e.right === right ? e : { left, right }))
+  }, [])
+
+  // Children change often (counts, new categories), so measure after every render. It is cheap.
+  useEffect(() => {
+    const el = ref.current
+    if (!el || wrap) return
+    measure()
+    const on = el.querySelector<HTMLElement>('[aria-pressed="true"]')
+    const key = on?.textContent ?? null
+    if (on && key !== chosen.current) {
+      chosen.current = key
+      const pad = 24
+      if (on.offsetLeft - pad < el.scrollLeft) el.scrollLeft = on.offsetLeft - pad
+      else if (on.offsetLeft + on.offsetWidth + pad > el.scrollLeft + el.clientWidth)
+        el.scrollLeft = on.offsetLeft + on.offsetWidth + pad - el.clientWidth
+    }
+  })
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || wrap) return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    // A mouse wheel scrolls the row sideways while there is room to move.
+    const wheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+      const max = el.scrollWidth - el.clientWidth
+      if (max <= 0) return
+      const next = el.scrollLeft + e.deltaY
+      if ((e.deltaY < 0 && el.scrollLeft <= 0) || (e.deltaY > 0 && el.scrollLeft >= max)) return
+      e.preventDefault()
+      el.scrollLeft = Math.max(0, Math.min(max, next))
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => {
+      ro.disconnect()
+      el.removeEventListener('wheel', wheel)
+    }
+  }, [measure, wrap])
+
+  if (wrap) return <div className="flex flex-wrap gap-2">{children}</div>
+
+  const fade = 28
+  const mask = `linear-gradient(to right, ${edge.left ? 'transparent' : '#000'} 0, #000 ${edge.left ? fade : 0}px, #000 calc(100% - ${edge.right ? fade : 0}px), ${edge.right ? 'transparent' : '#000'} 100%)`
+  const go = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.7, behavior: 'smooth' })
+  const arrow = 'absolute top-1/2 z-[1] hidden size-9 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-white shadow-[0_2px_8px_rgba(0,0,0,0.12)] hover:bg-ground md:flex'
+
+  return (
+    <div className={`relative ${bleed ? '-mx-4 md:mx-0' : ''}`}>
+      <div
+        ref={ref}
+        onScroll={measure}
+        className={`no-scrollbar flex gap-2 overflow-x-auto overscroll-x-contain py-0.5 ${bleed ? 'px-4 md:px-0' : ''}`}
+        style={{ maskImage: mask, WebkitMaskImage: mask }}
+      >
+        {children}
+      </div>
+      {edge.left && (
+        <button type="button" aria-label={t('Scroll left')} onClick={() => go(-1)} className={`${arrow} -left-2`}>
+          <ChevronLeft size={18} aria-hidden />
+        </button>
+      )}
+      {edge.right && (
+        <button type="button" aria-label={t('Scroll right')} onClick={() => go(1)} className={`${arrow} -right-2`}>
+          <ChevronRight size={18} aria-hidden />
+        </button>
+      )}
+    </div>
+  )
 }
 
 /* ---------------------------------------------------------------- pieces */
