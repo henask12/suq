@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Card, Chip, DateField, Page, Segmented } from '../components/ui'
+import { Card, Chip, DateField, LoadingBlock, Page, Segmented } from '../components/ui'
 import { useApp } from '../lib/app'
 import { useCategories, useReportData } from '../lib/data'
 import {
@@ -70,7 +70,7 @@ export default function Reports() {
   if (!data || !prevData)
     return (
       <Page nav wide title={t('Reports')}>
-        {null}
+        <LoadingBlock />
       </Page>
     )
   const s = summarize(data, p.start, p.end)

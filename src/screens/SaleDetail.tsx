@@ -3,7 +3,7 @@ import { Ban, ClipboardList, RotateCcw, Send } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { ShareSheet } from '../components/pickers'
-import { Button, Card, Label, MoneyInput, Page, Sheet, Stepper, TextInput, useUi } from '../components/ui'
+import { Button, Card, Label, LoadingPage, MoneyInput, Page, Sheet, Stepper, TextInput, useUi } from '../components/ui'
 import { db } from '../db/db'
 import { returnLine, voidSale } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -30,7 +30,7 @@ export default function SaleDetail() {
   const sharing = params.get('receipt') === '1'
   const setSharing = (on: boolean) => setParams(on ? { receipt: '1' } : {}, { replace: true })
 
-  if (sale === undefined || !returns) return null
+  if (sale === undefined || !returns) return <LoadingPage back="/sales" title={t('Sales')} />
   if (!sale) return <Navigate to="/sales" replace />
   const method = methods?.find((m) => m.id === sale.methodId)
   const returnedQty = (i: number) => returns.filter((r) => r.lineIndex === i).reduce((s, r) => s + r.qty, 0)

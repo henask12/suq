@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ChevronLeft, ChevronRight, Plus, Repeat, Trash2, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Card, Chip, Empty, Page, SectionTitle, useUi } from '../components/ui'
+import { Card, Chip, Empty, LoadingBlock, Page, SectionTitle, useUi } from '../components/ui'
 import { db, type Expense } from '../db/db'
 import { payRecurring } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -192,6 +192,7 @@ export default function Expenses() {
         </div>
 
         <div className="flex flex-col gap-3.5">
+          {!list && <LoadingBlock />}
           {list && sorted.length === 0 && (
             <Empty title={t('No expenses here yet')}>{t('Add rent, transport, bags and other running costs.')}</Empty>
           )}

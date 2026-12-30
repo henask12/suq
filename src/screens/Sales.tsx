@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
-import { Empty, Page } from '../components/ui'
+import { Empty, LoadingBlock, Page } from '../components/ui'
 import { db, type Sale } from '../db/db'
 import { useApp } from '../lib/app'
 import { useMethods } from '../lib/data'
@@ -29,6 +29,7 @@ export default function Sales() {
 
   return (
     <Page back="/sell" title={t('Sales history')} nav>
+      {!sales && <LoadingBlock />}
       {sales && sales.length === 0 && <Empty title={t('No sales yet')} />}
       {groups.map((g) => (
         <section key={g.key}>

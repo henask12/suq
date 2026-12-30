@@ -3,7 +3,7 @@ import { Check, PackagePlus, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ItemPicker, OneOffSheet } from '../components/pickers'
-import { Button, Card, Chip, ChipRow, DateField, Label, MoneyInput, Page, Segmented, TextInput, useUi } from '../components/ui'
+import { Button, Card, Chip, ChipRow, DateField, Label, LoadingPage, MoneyInput, Page, Segmented, TextInput, useUi } from '../components/ui'
 import { db, type Fulfilment, type PreorderLine } from '../db/db'
 import { savePreorder, variantLabel } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -59,7 +59,7 @@ export default function PreorderForm() {
   }, [existing])
 
   if (existing === null) return <Navigate to="/preorders" replace />
-  if (id && !existing) return null
+  if (id && !existing) return <LoadingPage back="/preorders" title={t('Preorders')} />
 
   const payMethods = (methods ?? []).filter((m) => m.kind !== 'credit')
   const itemsTotal = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0)

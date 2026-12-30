@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Chip, ChipRow, Empty, Page } from '../components/ui'
+import { Chip, ChipRow, Empty, LoadingBlock, Page } from '../components/ui'
 import { db, type SupplierOrder } from '../db/db'
 import { useApp } from '../lib/app'
 import { daysBetween } from '../lib/dates'
@@ -48,6 +48,7 @@ export default function SupplierOrders() {
         </Chip>
       </ChipRow>
 
+      {!list && <LoadingBlock />}
       {list && shown.length === 0 && (
         <Empty title={tab === 'ordered' ? t('No orders waiting') : t('Nothing here yet')}>
           {tab === 'ordered' && t('Tip: in Items, choose "Running low", then "Order these from a supplier".')}

@@ -1,11 +1,12 @@
-import { Check, Store } from 'lucide-react'
-import { useState } from 'react'
+import { Check, Store, Upload } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { Button, Chip, ChipRow, Segmented, TextInput, useUi } from '../components/ui'
 import { db } from '../db/db'
 import { setSetting } from '../db/logic'
 import { loadSampleData } from '../db/sample'
 import { SHOP_TYPES, addShopCategories } from '../db/seed'
 import { useApp } from '../lib/app'
+import { restoreBackup } from '../lib/backup'
 import { useMethods } from '../lib/data'
 
 export default function Setup() {
@@ -15,6 +16,18 @@ export default function Setup() {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [types, setTypes] = useState<string[]>(['fashion'])
+  const backupRef = useRef<HTMLInputElement>(null)
+
+  const importBackup = async (file: File) => {
+    setBusy(true)
+    try {
+      await restoreBackup(file)
+      toast(t('Backup restored'))
+    } catch (e) {
+      toast(e instanceof Error ? t(e.message) : t('Something went wrong. Please try again.'))
+      setBusy(false)
+    }
+  }
 
   const finish = async (sample: boolean) => {
     setBusy(true)
@@ -119,6 +132,27 @@ export default function Setup() {
       </div>
 
       <p className="text-[13px] text-muted">{t('You can change all of this later in Settings.')}</p>
+      <div className="rounded-2xl border border-line bg-white p-3.5">
+        <h2 className="text-[15px] font-bold">{t('Used Suq in the browser?')}</h2>
+        <p className="mt-1 text-[13px] leading-snug text-muted">
+          {t('If you used Suq in the browser, tap Back up and share there, then import that file here.')}
+        </p>
+        <Button tone="secondary" size="md" className="mt-3 w-full" disabled={busy} onClick={() => backupRef.current?.click()}>
+          <Upload size={18} aria-hidden />
+          {t('Import from the web app')}
+        </Button>
+        <input
+          ref={backupRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (file) void importBackup(file)
+          }}
+        />
+      </div>
       <div className="flex-1" />
       <Button disabled={busy || !types.length} onClick={() => finish(false)}>
         {t('Start')}

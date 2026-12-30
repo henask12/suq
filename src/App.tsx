@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import { UiProvider } from './components/ui'
+import { BootScreen, UiProvider } from './components/ui'
 import { ensureDefaults } from './db/seed'
 import { AppProvider, useApp, useSettings } from './lib/app'
 import { CartProvider } from './lib/cart'
+import { tryAutoImportWebBackup } from './lib/backup'
+import { isNativeApp } from './lib/native'
 import CashUp from './screens/CashUp'
 import Checkout from './screens/Checkout'
 import CreditBook from './screens/CreditBook'
@@ -57,7 +59,15 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    ensureDefaults().then(() => setReady(true))
+    let cancelled = false
+    ;(async () => {
+      await ensureDefaults()
+      await tryAutoImportWebBackup()
+      if (!cancelled) setReady(true)
+    })()
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   useEffect(() => {
@@ -69,7 +79,7 @@ export default function App() {
     if (settings) document.documentElement.lang = settings.lang === 'am' ? 'am' : 'en'
   }, [settings])
 
-  if (!ready || !settings) return null
+  if (!ready || !settings) return <BootScreen />
   // A PIN set just now (in Settings or by restoring a backup) does not lock her out mid-task.
   const justSet = lastPin.current === '' && !!settings.pinHash
   const locked = !!settings.pinHash && settings.setupDone && !unlocked && !justSet
@@ -79,46 +89,46 @@ export default function App() {
       {locked ? (
         <LockScreen onUnlock={unlock} />
       ) : (
-      <UiProvider>
-        <CartProvider>
-          <HashRouter>
-            {settings.setupDone ? (
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/sell" element={<Sell />} />
-                <Route path="/sell/checkout" element={<Checkout />} />
-                <Route path="/sales" element={<Sales />} />
-                <Route path="/sales/:id" element={<SaleDetail />} />
-                <Route path="/items" element={<Items />} />
-                <Route path="/items/new" element={<ItemForm />} />
-                <Route path="/items/:id" element={<ItemDetail />} />
-                <Route path="/items/:id/edit" element={<ItemForm />} />
-                <Route path="/items/:id/restock" element={<Restock />} />
-                <Route path="/items/:id/adjust" element={<StockAdjust />} />
-                <Route path="/expenses" element={<Expenses />} />
-                <Route path="/expenses/new" element={<ExpenseForm />} />
-                <Route path="/expenses/:id" element={<ExpenseForm />} />
-                <Route path="/reports" element={<Reports />} />
-                <Route path="/credit" element={<CreditBook />} />
-                <Route path="/credit/:id" element={<CustomerDetail />} />
-                <Route path="/settings" element={<Settings />} />
-                <Route path="/cashup" element={<CashUp />} />
-                <Route path="/preorders" element={<Preorders />} />
-                <Route path="/preorders/new" element={<PreorderForm />} />
-                <Route path="/preorders/:id" element={<PreorderDetail />} />
-                <Route path="/preorders/:id/edit" element={<PreorderForm />} />
-                <Route path="/orders" element={<SupplierOrders />} />
-                <Route path="/orders/new" element={<SupplierOrderForm />} />
-                <Route path="/orders/:id" element={<SupplierOrderDetail />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            ) : (
-              <Setup />
-            )}
-          </HashRouter>
-          <UpdateBanner />
-        </CartProvider>
-      </UiProvider>
+        <UiProvider>
+          <CartProvider>
+            <HashRouter>
+              {settings.setupDone ? (
+                <Routes>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/sell" element={<Sell />} />
+                  <Route path="/sell/checkout" element={<Checkout />} />
+                  <Route path="/sales" element={<Sales />} />
+                  <Route path="/sales/:id" element={<SaleDetail />} />
+                  <Route path="/items" element={<Items />} />
+                  <Route path="/items/new" element={<ItemForm />} />
+                  <Route path="/items/:id" element={<ItemDetail />} />
+                  <Route path="/items/:id/edit" element={<ItemForm />} />
+                  <Route path="/items/:id/restock" element={<Restock />} />
+                  <Route path="/items/:id/adjust" element={<StockAdjust />} />
+                  <Route path="/expenses" element={<Expenses />} />
+                  <Route path="/expenses/new" element={<ExpenseForm />} />
+                  <Route path="/expenses/:id" element={<ExpenseForm />} />
+                  <Route path="/reports" element={<Reports />} />
+                  <Route path="/credit" element={<CreditBook />} />
+                  <Route path="/credit/:id" element={<CustomerDetail />} />
+                  <Route path="/settings" element={<Settings />} />
+                  <Route path="/cashup" element={<CashUp />} />
+                  <Route path="/preorders" element={<Preorders />} />
+                  <Route path="/preorders/new" element={<PreorderForm />} />
+                  <Route path="/preorders/:id" element={<PreorderDetail />} />
+                  <Route path="/preorders/:id/edit" element={<PreorderForm />} />
+                  <Route path="/orders" element={<SupplierOrders />} />
+                  <Route path="/orders/new" element={<SupplierOrderForm />} />
+                  <Route path="/orders/:id" element={<SupplierOrderDetail />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              ) : (
+                <Setup />
+              )}
+            </HashRouter>
+            {!isNativeApp() && <UpdateBanner />}
+          </CartProvider>
+        </UiProvider>
       )}
     </AppProvider>
   )

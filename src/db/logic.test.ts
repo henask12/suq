@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { creditBalances, summarize } from '../lib/reports'
 import { db } from './db'
-import { adjustStock, createSale, recordCreditPayment, restock, returnLine, saveCustomer, saveExpense, saveItem, variantKey, voidSale } from './logic'
+import { adjustStock, createSale, deleteItem, itemCost, recordCreditPayment, restock, returnLine, saveCustomer, saveExpense, saveItem, variantKey, voidSale } from './logic'
 import { ensureDefaults } from './seed'
 
 const Br = (n: number) => n * 100
@@ -115,5 +115,34 @@ describe('money and stock rules', () => {
     expect(s.salesTotal).toBe(Br(2100))
     expect(s.creditGiven).toBe(Br(2100))
     expect(s.moneyIn).toBe(Br(1400)) // 400 paid at the sale + 1,000 later
+  })
+
+  it('adds transport and delivery into the item cost used for profit', async () => {
+    const id = await saveItem({
+      name: 'Scarf', categoryId: 'cat-clothes', unit: 'piece', sellPrice: Br(700), buyPrice: Br(400),
+      transportPrice: Br(30), deliveryPrice: Br(20), lowStockAt: 1, sizes: [], colours: [],
+      openingStock: { [variantKey('', '')]: 4 },
+    })
+    const item = (await db.items.get(id))!
+    expect(itemCost(item)).toBe(Br(450))
+    const [v] = await db.variants.where('itemId').equals(id).toArray()
+    const sale = await createSale({ lines: [{ itemId: id, variantId: v.id, qty: 1, unitPrice: Br(700) }], methodId: 'pm-cash' })
+    expect(sale.lines[0].unitCost).toBe(Br(450))
+    const s = summarize(await loadAll(), 0, Date.now() + 1000)
+    expect(s.gross).toBe(Br(250))
+  })
+
+  it('deletes an item without removing its past sales', async () => {
+    const id = await saveItem({
+      name: 'Hat', categoryId: 'cat-clothes', unit: 'piece', sellPrice: Br(200), buyPrice: Br(80),
+      lowStockAt: 1, sizes: [], colours: [], openingStock: { [variantKey('', '')]: 3 },
+    })
+    const [v] = await db.variants.where('itemId').equals(id).toArray()
+    await createSale({ lines: [{ itemId: id, variantId: v.id, qty: 1, unitPrice: Br(200) }], methodId: 'pm-cash' })
+    await deleteItem(id)
+    expect(await db.items.get(id)).toBeUndefined()
+    expect(await db.variants.where('itemId').equals(id).count()).toBe(0)
+    expect(await db.stockMoves.where('itemId').equals(id).count()).toBe(0)
+    expect((await db.sales.toArray())[0].lines[0].name).toBe('Hat')
   })
 })

@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Empty, Page, Sheet, TextInput } from '../components/ui'
+import { Button, Empty, LoadingBlock, Page, Sheet, TextInput } from '../components/ui'
 import { saveCustomer } from '../db/logic'
 import { useApp } from '../lib/app'
 import { useBalances } from '../lib/data'
@@ -48,6 +48,7 @@ export default function CreditBook() {
         {overdue > 0 && <p className="text-right text-[12.5px] font-semibold text-[#f2c77a]">{t('{n} owed over 14 days', { n: overdue })}</p>}
       </section>
 
+      {!balances && <LoadingBlock />}
       {balances && balances.length === 0 && (
         <Empty title={t('No one on credit yet')}>{t('Choose Credit at checkout to sell to someone who pays later.')}</Empty>
       )}

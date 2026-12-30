@@ -3,11 +3,12 @@ import { Camera, Check, ImagePlus, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { NewCategorySheet } from '../components/pickers'
-import { Button, Chip, ChipRow, DateField, Label, MoneyInput, Page, TextInput, useObjectUrl, useUi } from '../components/ui'
+import { Button, Chip, ChipRow, DateField, Label, LoadingPage, MoneyInput, Page, TextInput, useObjectUrl, useUi } from '../components/ui'
 import { db, type Unit } from '../db/db'
 import { saveItem, variantKey } from '../db/logic'
 import { tintFor, useApp } from '../lib/app'
 import { useCategories } from '../lib/data'
+import { fmtBr } from '../lib/money'
 import { shrinkPhoto } from '../lib/photo'
 import { UNITS, fmtQty, isMeasured, parseQty, perUnit, unitName } from '../lib/units'
 
@@ -32,6 +33,8 @@ export default function ItemForm() {
   const [unit, setUnit] = useState<Unit>('piece')
   const [sell, setSell] = useState(0)
   const [buy, setBuy] = useState(0)
+  const [transport, setTransport] = useState(0)
+  const [delivery, setDelivery] = useState(0)
   const [lowest, setLowest] = useState(0)
   const [sizes, setSizes] = useState<string[]>([])
   const [colours, setColours] = useState<string[]>([])
@@ -64,6 +67,8 @@ export default function ItemForm() {
       setUnit(existing.unit)
       setSell(existing.sellPrice)
       setBuy(existing.buyPrice)
+      setTransport(existing.transportPrice ?? 0)
+      setDelivery(existing.deliveryPrice ?? 0)
       setLowest(existing.lowestPrice ?? 0)
       setSizes(existing.sizes)
       setColours(existing.colours)
@@ -85,7 +90,7 @@ export default function ItemForm() {
   const shownPhoto = useObjectUrl(photo === undefined ? existing?.photo : (photo ?? undefined))
 
   if (existing === null) return <Navigate to="/items" replace />
-  if (editing && !existing) return null
+  if (editing && !existing) return <LoadingPage back="/items" title={t('Edit item')} />
 
   const measured = isMeasured(unit)
   const per = measured ? ` ${perUnit(unit, t)}` : ''
@@ -104,6 +109,8 @@ export default function ItemForm() {
         unit,
         sellPrice: sell,
         buyPrice: buy,
+        transportPrice: transport || undefined,
+        deliveryPrice: delivery || undefined,
         lowestPrice: lowest || undefined,
         lowStockAt: Math.max(0, lowAt),
         sizes: measured ? [] : sizes,
@@ -169,7 +176,7 @@ export default function ItemForm() {
             </button>
           </div>
           {shownPhoto && (
-            <button type="button" onClick={() => setPhoto(null)} className="h-8 text-sm font-semibold text-muted">
+            <button type="button" onClick={() => setPhoto(null)} className="flex h-11 items-center text-sm font-semibold text-muted">
               {t('Remove photo')}
             </button>
           )}
@@ -222,6 +229,30 @@ export default function ItemForm() {
           <MoneyInput id="buy" value={buy} onChange={setBuy} />
         </div>
       </div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <div>
+          <Label htmlFor="transport">{t('Transport') + per}</Label>
+          <MoneyInput id="transport" value={transport} onChange={setTransport} />
+        </div>
+        <div>
+          <Label htmlFor="delivery">{t('Delivery') + per}</Label>
+          <MoneyInput id="delivery" value={delivery} onChange={setDelivery} />
+        </div>
+      </div>
+      <p className="-mt-2 text-[12.5px] leading-snug text-muted">
+        {t('Transport and delivery are added to the buying price, so profit includes getting the goods here.')}
+      </p>
+      {(buy > 0 || transport > 0 || delivery > 0) && (
+        <p className="text-[13px] leading-snug text-muted">
+          {t('Cost of one item')}: <b className="num text-ink">{fmtBr(buy + transport + delivery)}</b>
+          {sell > 0 && (
+            <>
+              {' · '}
+              {t('Profit')}: <b className="num text-ink">{fmtBr(sell - buy - transport - delivery)}</b>
+            </>
+          )}
+        </p>
+      )}
       <div>
         <Label htmlFor="lowest">{t('Lowest price when bargaining (optional)')}</Label>
         <MoneyInput id="lowest" value={lowest} onChange={setLowest} />

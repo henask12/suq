@@ -2,7 +2,7 @@ import { ArrowRight, Clock, PackagePlus, Plus, Search, Trash2 } from 'lucide-rea
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { OneOffSheet } from '../components/pickers'
-import { Button, Chip, ChipRow, Empty, Page, Sheet, Stepper, Thumb } from '../components/ui'
+import { Button, Chip, ChipRow, Empty, LoadingBlock, Page, Sheet, Stepper, Thumb } from '../components/ui'
 import { variantLabel } from '../db/logic'
 import { useApp } from '../lib/app'
 import { useCart } from '../lib/cart'
@@ -74,7 +74,9 @@ export default function Sell() {
         ))}
       </ChipRow>
 
-      {items && items.length === 0 ? (
+      {!items ? (
+        <LoadingBlock />
+      ) : items.length === 0 ? (
         <Empty title={t('No items yet')}>
           <Link to="/items/new" className="font-semibold text-brand">
             {t('Add your first item')}
@@ -268,14 +270,14 @@ function VariantPicker({ item, onClose }: { item: StockedItem; onClose: () => vo
                   type="button"
                   aria-pressed={colour === c}
                   onClick={() => pickColour(c)}
-                  className={`flex h-12 items-center justify-between gap-2 rounded-[14px] px-3.5 text-[15px] font-semibold ${
+                  className={`flex min-h-12 flex-col items-start justify-center gap-0.5 rounded-[14px] px-3 py-2 text-[15px] font-semibold min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between min-[400px]:gap-2 min-[400px]:px-3.5 ${
                     colour === c
                       ? 'bg-brand-soft shadow-[inset_0_0_0_2px_var(--color-brand)]'
                       : 'bg-white shadow-[inset_0_0_0_1px_var(--color-line)]'
                   }`}
                 >
-                  <span className="truncate">{c}</span>
-                  <span className="text-[12.5px] font-medium text-muted">{leftText(colourLeft(c), item.unit, t)}</span>
+                  <span className="min-w-0 leading-tight">{c}</span>
+                  <span className="text-[12.5px] leading-tight font-medium text-muted">{leftText(colourLeft(c), item.unit, t)}</span>
                 </button>
               ))}
             </div>
@@ -285,7 +287,7 @@ function VariantPicker({ item, onClose }: { item: StockedItem; onClose: () => vo
         {item.sizes.length > 0 && (
           <div>
             <h3 className="mb-2 text-sm font-semibold text-muted">{t('Size')}</h3>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-4 gap-2 min-[400px]:grid-cols-5">
               {item.sizes.map((sz) => {
                 const v = item.variants.find((x) => x.size === sz && x.colour === colour)
                 const n = v ? avail(v.id) : 0

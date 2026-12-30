@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Button, DateField, Label, MoneyInput, Page, Segmented, Stepper, TextInput, useUi } from '../components/ui'
+import { Button, DateField, Label, LoadingPage, MoneyInput, Page, Segmented, Stepper, TextInput, useUi } from '../components/ui'
 import { db } from '../db/db'
 import { restock, variantLabel } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -32,7 +32,7 @@ export default function Restock() {
     if (item && colour === null) setColour(item.colours[0] ?? '')
   }, [item, colour])
 
-  if (item === undefined || colour === null) return null
+  if (item === undefined || colour === null) return <LoadingPage back title={t('Restock')} />
   if (item === null) return <Navigate to="/items" replace />
 
   const payMethods = (methods ?? []).filter((m) => m.kind !== 'credit')

@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, ArchiveRestore, CalendarClock, Plus, SlidersHorizontal } from 'lucide-react'
-import { Link, Navigate, useParams } from 'react-router-dom'
-import { Button, Card, Page, Thumb, useUi } from '../components/ui'
+import { Archive, ArchiveRestore, CalendarClock, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Button, Card, LoadingPage, Page, Thumb, useUi } from '../components/ui'
 import { db, type StockMove } from '../db/db'
-import { setArchived, variantLabel } from '../db/logic'
+import { deleteItem, itemCost, setArchived, variantLabel } from '../db/logic'
+import { useCart } from '../lib/cart'
 import { useApp } from '../lib/app'
 import { sortVariants, withStock } from '../lib/data'
 import { addDays, daysBetween, startOfDay } from '../lib/dates'
@@ -15,6 +16,8 @@ export default function ItemDetail() {
   const { id = '' } = useParams()
   const { t, label, shortDate, time, date, settings } = useApp()
   const { confirm, toast } = useUi()
+  const navigate = useNavigate()
+  const cart = useCart()
   const item = useLiveQuery(async () => {
     const it = await db.items.get(id)
     if (!it) return null
@@ -42,7 +45,7 @@ export default function ItemDetail() {
     return { qty, profit, off }
   }, [id])
 
-  if (item === undefined) return null
+  if (item === undefined) return <LoadingPage back="/items" title={t('Items')} />
   if (item === null) return <Navigate to="/items" replace />
 
   const variants = sortVariants(item, item.variants)
@@ -79,6 +82,20 @@ export default function ItemDetail() {
     }
     await setArchived(item.id, !item.archived)
     toast(item.archived ? t('Back on sale') : t('Archived'))
+  }
+
+  const remove = async () => {
+    const ok = await confirm({
+      title: t('Delete {x}?', { x: item.name }),
+      body: t('The item and its stock history will be removed. Past sales stay in your reports. This cannot be undone.'),
+      yes: t('Delete'),
+      danger: true,
+    })
+    if (!ok) return
+    for (const line of cart.lines.filter((l) => l.itemId === item.id)) cart.setQty(line.variantId, 0)
+    await deleteItem(item.id)
+    toast(t('Item deleted'))
+    navigate('/items', { replace: true })
   }
 
   return (
@@ -201,9 +218,16 @@ export default function ItemDetail() {
             <div className="grid grid-cols-4 gap-1.5">
               <Stat k={t('Sell') + per} v={fmtNum(item.sellPrice)} />
               <Stat k={t('Lowest')} v={item.lowestPrice ? fmtNum(item.lowestPrice) : '–'} />
-              <Stat k={t('Buy (avg)')} v={fmtNum(item.buyPrice)} />
-              <Stat k={t('Profit')} v={fmtNum(item.sellPrice - item.buyPrice)} green />
+              <Stat k={t('Cost')} v={fmtNum(itemCost(item))} />
+              <Stat k={t('Profit')} v={fmtNum(item.sellPrice - itemCost(item))} green />
             </div>
+            {(item.transportPrice || item.deliveryPrice) && (
+              <p className="mt-2.5 text-[13px] leading-snug text-muted">
+                {t('Buying price')} {fmtNum(item.buyPrice)}
+                {item.transportPrice ? ` · ${t('Transport')} ${fmtNum(item.transportPrice)}` : ''}
+                {item.deliveryPrice ? ` · ${t('Delivery')} ${fmtNum(item.deliveryPrice)}` : ''}
+              </p>
+            )}
             {month && (
               <p className="mt-2.5 border-t border-rule pt-2.5 text-[13px] leading-snug text-muted">
                 {t('Last 30 days:')} <b className="text-ink">{t('{n} sold', { n: fmtQty(month.qty) })}</b>,{' '}
@@ -256,6 +280,10 @@ export default function ItemDetail() {
           <Button tone="secondary" size="md" onClick={toggleArchive}>
             {item.archived ? <ArchiveRestore size={18} aria-hidden /> : <Archive size={18} aria-hidden />}
             {item.archived ? t('Put back on sale') : t('Archive this item')}
+          </Button>
+          <Button tone="danger" size="md" onClick={remove}>
+            <Trash2 size={18} aria-hidden />
+            {t('Delete this item')}
           </Button>
         </div>
       </div>

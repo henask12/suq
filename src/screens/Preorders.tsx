@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Bike, Plus, Store, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Chip, ChipRow, Empty, Page } from '../components/ui'
+import { Chip, ChipRow, Empty, LoadingBlock, Page } from '../components/ui'
 import { db, type Preorder } from '../db/db'
 import { preorderPaid, preorderTotal } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -66,6 +66,7 @@ export default function Preorders() {
         </Chip>
       </ChipRow>
 
+      {!list && <LoadingBlock />}
       {list && shown.length === 0 && (
         <Empty title={tab === 'open' ? t('No open preorders') : t('Nothing here yet')}>
           {tab === 'open' && t('When a customer orders something you will get for them, record it here with their phone number and any prepayment.')}

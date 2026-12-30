@@ -3,7 +3,7 @@ import { Ban, Check, MessageCircle, Phone, Send } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ShareSheet } from '../components/pickers'
-import { Button, Card, Label, MoneyInput, Page, Segmented, Sheet, useUi } from '../components/ui'
+import { Button, Card, Label, LoadingPage, MoneyInput, Page, Segmented, Sheet, useUi } from '../components/ui'
 import { db } from '../db/db'
 import { addPreorderPayment, cancelPreorder, completePreorder, preorderPaid, preorderTotal, setPreorderStatus } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -28,7 +28,7 @@ export default function PreorderDetail() {
   const [amount, setAmount] = useState(0)
   const [methodId, setMethodId] = useState('pm-cash')
 
-  if (p === undefined) return null
+  if (p === undefined) return <LoadingPage back="/preorders" title={t('Preorders')} />
   if (p === null) return <Navigate to="/preorders" replace />
 
   const total = preorderTotal(p)

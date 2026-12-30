@@ -2,8 +2,8 @@ import { Plus, Search, Truck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { NewCategorySheet } from '../components/pickers'
-import { Chip, ChipRow, Empty, Page, Thumb } from '../components/ui'
-import { variantLabel } from '../db/logic'
+import { Chip, ChipRow, Empty, LoadingBlock, Page, Thumb } from '../components/ui'
+import { itemCost, variantLabel } from '../db/logic'
 import { useApp } from '../lib/app'
 import { expiringSoon, useCategories, useStockedItems, type StockedItem } from '../lib/data'
 import { daysBetween } from '../lib/dates'
@@ -35,7 +35,7 @@ export default function Items() {
   const expiring = expiringSoon(active, settings.expiryWarnDays)
   const expiringKey = expiring.map((i) => i.id).join()
   const expiringIds = useMemo(() => new Set(expiringKey.split(',')), [expiringKey])
-  const worth = active.reduce((s, i) => s + Math.max(0, i.stock) * i.buyPrice, 0)
+  const worth = active.reduce((s, i) => s + Math.max(0, i.stock) * itemCost(i), 0)
 
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase()
@@ -144,7 +144,9 @@ export default function Items() {
         </label>
       </div>
 
-      {items && shown.length === 0 ? (
+      {!items ? (
+        <LoadingBlock />
+      ) : shown.length === 0 ? (
         <Empty title={active.length ? t('Nothing matches') : t('No items yet')}>
           {!active.length && (
             <Link to="/items/new" className="font-semibold text-brand">
@@ -194,7 +196,7 @@ export default function Items() {
                   <span className="block truncate text-[15px] font-semibold">{it.name}</span>
                   <span className="mt-0.5 block truncate text-[12.5px] text-muted">
                     {fmtBr(it.sellPrice)}
-                    {isMeasured(it.unit) ? `/${unitShort(it.unit)}` : ''} · {t('profit {x}', { x: fmtNum(it.sellPrice - it.buyPrice) })}
+                    {isMeasured(it.unit) ? `/${unitShort(it.unit)}` : ''} · {t('profit {x}', { x: fmtNum(it.sellPrice - itemCost(it)) })}
                   </span>
                 </span>
                 <span className="flex-none text-right">

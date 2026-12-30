@@ -1,6 +1,7 @@
 import { Delete, Store } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useApp } from '../lib/app'
+import { isNativeApp } from '../lib/native'
 import { checkPin } from '../lib/pin'
 
 export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
@@ -69,7 +70,9 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
       </button>
       {forgot && (
         <p className="max-w-[340px] text-center text-[13px] leading-relaxed text-muted">
-          {t('The PIN cannot be recovered. To start again, clear this site\'s data in the browser settings, then restore your latest backup file. Anything after that backup will be lost.')}
+          {isNativeApp()
+            ? t('The PIN cannot be recovered. To start again, clear Suq’s data in the phone settings, then restore your latest backup file. Anything after that backup will be lost.')
+            : t('The PIN cannot be recovered. To start again, clear this site\'s data in the browser settings, then restore your latest backup file. Anything after that backup will be lost.')}
         </p>
       )}
     </div>

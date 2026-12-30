@@ -105,17 +105,17 @@ export default function Home() {
           </section>
 
           <div className="grid grid-cols-3 gap-2">
-            <Link to="/sell" className="flex h-[52px] items-center justify-center gap-1.5 rounded-[14px] bg-brand text-sm font-semibold text-white hover:bg-brand-dark">
+            <Link to="/sell" className="flex min-h-[52px] items-center justify-center gap-1.5 rounded-[14px] bg-brand px-1.5 py-2 text-center text-sm leading-tight font-semibold text-white hover:bg-brand-dark">
               <Plus size={18} strokeWidth={2.4} aria-hidden />
-              {t('New sale')}
+              <span className="min-w-0">{t('New sale')}</span>
             </Link>
-            <Link to="/expenses/new" className="flex h-[52px] items-center justify-center gap-1.5 rounded-[14px] border border-line bg-white text-sm font-semibold hover:border-[#c9cfc9]">
+            <Link to="/expenses/new" className="flex min-h-[52px] items-center justify-center gap-1.5 rounded-[14px] border border-line bg-white px-1.5 py-2 text-center text-sm leading-tight font-semibold hover:border-[#c9cfc9]">
               <Wallet size={18} aria-hidden />
-              {t('Expense')}
+              <span className="min-w-0">{t('Expense')}</span>
             </Link>
-            <Link to="/items" className="flex h-[52px] items-center justify-center gap-1.5 rounded-[14px] border border-line bg-white text-sm font-semibold hover:border-[#c9cfc9]">
+            <Link to="/items" className="flex min-h-[52px] items-center justify-center gap-1.5 rounded-[14px] border border-line bg-white px-1.5 py-2 text-center text-sm leading-tight font-semibold hover:border-[#c9cfc9]">
               <Package size={18} aria-hidden />
-              {t('Restock')}
+              <span className="min-w-0">{t('Restock')}</span>
             </Link>
           </div>
 
@@ -123,7 +123,7 @@ export default function Home() {
             <Link to="/preorders" className={shortcut}>
               <ClipboardList size={20} className="flex-none text-brand" aria-hidden />
               <span className="w-full min-w-0 sm:flex-1">
-                <span className="block truncate text-[14px] font-semibold">{t('Preorders')}</span>
+                <span className="block text-[14px] leading-snug font-semibold">{t('Preorders')}</span>
                 <span className={`block text-[12px] ${counts?.preordersDue ? 'font-semibold text-warn' : 'text-muted'}`}>
                   {counts?.preordersDue ? t('{n} due', { n: counts.preordersDue }) : t('{n} open', { n: counts?.preorders ?? 0 })}
                 </span>
@@ -132,14 +132,14 @@ export default function Home() {
             <Link to="/orders" className={shortcut}>
               <Truck size={20} className="flex-none text-brand" aria-hidden />
               <span className="w-full min-w-0 sm:flex-1">
-                <span className="block truncate text-[14px] font-semibold">{t('Stock orders')}</span>
+                <span className="block text-[14px] leading-snug font-semibold">{t('Stock orders')}</span>
                 <span className="block text-[12px] text-muted">{t('{n} on the way', { n: counts?.orders ?? 0 })}</span>
               </span>
             </Link>
             <Link to="/cashup" className={shortcut}>
               <Coins size={20} className="flex-none text-brand" aria-hidden />
               <span className="w-full min-w-0 sm:flex-1">
-                <span className="block truncate text-[14px] font-semibold">{t('Cash-up')}</span>
+                <span className="block text-[14px] leading-snug font-semibold">{t('Cash-up')}</span>
                 <span className={`block text-[12px] ${counts?.countedToday ? 'text-brand' : 'text-muted'}`}>
                   {counts?.countedToday ? t('Counted today') : t('Count the drawer')}
                 </span>
@@ -190,7 +190,7 @@ export default function Home() {
         <div className="flex flex-col gap-3.5">
           {!!due?.length && (
             <Card className="px-3.5 pt-3.5 pb-1.5">
-              <SectionTitle action={<Link to="/expenses" className="text-[13px] font-semibold text-brand">{t('See all')}</Link>}>
+              <SectionTitle action={<Link to="/expenses" className="flex h-11 items-center px-1 text-[13px] font-semibold text-brand">{t('See all')}</Link>}>
                 <span className="flex items-center gap-1.5">
                   <Repeat size={16} aria-hidden /> {t('Bills due')}
                 </span>
@@ -230,7 +230,7 @@ export default function Home() {
 
           {expiring.length > 0 && (
             <Card className="px-3.5 pt-3.5 pb-1">
-              <SectionTitle action={<Link to="/items?filter=expiring" className="text-[13px] font-semibold text-brand">{t('View items')}</Link>}>
+              <SectionTitle action={<Link to="/items?filter=expiring" className="flex h-11 items-center px-1 text-[13px] font-semibold text-brand">{t('View items')}</Link>}>
                 <span className="flex items-center gap-1.5">
                   <CalendarClock size={16} aria-hidden /> {t('Expiring soon')}
                 </span>
@@ -257,7 +257,7 @@ export default function Home() {
 
           {low.length > 0 && (
             <Card className="px-3.5 pt-3.5 pb-1">
-              <SectionTitle action={<Link to="/items?filter=low" className="text-[13px] font-semibold text-brand">{t('View items')}</Link>}>
+              <SectionTitle action={<Link to="/items?filter=low" className="flex h-11 items-center px-1 text-[13px] font-semibold text-brand">{t('View items')}</Link>}>
                 {t('Running low')}
               </SectionTitle>
               {low.slice(0, 4).map(({ it }, i) => {
@@ -287,7 +287,7 @@ export default function Home() {
 
           {recent && recent.length > 0 && (
             <Card className="px-3.5 pt-3.5 pb-1">
-              <SectionTitle action={<Link to="/sales" className="text-[13px] font-semibold text-brand">{t('See all')}</Link>}>
+              <SectionTitle action={<Link to="/sales" className="flex h-11 items-center px-1 text-[13px] font-semibold text-brand">{t('See all')}</Link>}>
                 {t('Recent sales')}
               </SectionTitle>
               {recent.map((sale, i) => (

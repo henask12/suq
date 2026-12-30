@@ -12,6 +12,7 @@ import { exportCsv, makeBackup, restoreBackup, shareOrDownload } from '../lib/ba
 import { useBalances, useCategories, useMethods } from '../lib/data'
 import { daysBetween } from '../lib/dates'
 import { canInstall, isInstalled, onInstallChange, promptInstall } from '../lib/install'
+import { isNativeApp } from '../lib/native'
 import { fmtBr, uid } from '../lib/money'
 import { checkPin, clearPin, setPin } from '../lib/pin'
 
@@ -204,7 +205,7 @@ export default function Settings() {
           </Card>
 
           <Card className="px-3.5">
-            {isInstalled() ? (
+            {isInstalled() || isNativeApp() ? (
               <p className="flex min-h-[52px] items-center gap-2.5 border-b border-rule text-sm text-muted">
                 <Check size={20} className="text-brand" aria-hidden />
                 {t('Installed on this phone')}

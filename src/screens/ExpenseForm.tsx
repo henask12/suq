@@ -3,7 +3,7 @@ import { Check, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { NewCategorySheet } from '../components/pickers'
-import { Button, Chip, ChipRow, DateField, Label, MoneyInput, Page, Segmented, TextInput, useUi } from '../components/ui'
+import { Button, Chip, ChipRow, DateField, Label, LoadingPage, MoneyInput, Page, Segmented, TextInput, useUi } from '../components/ui'
 import { db } from '../db/db'
 import { deleteExpense, nextDue, saveExpense, saveRecurring } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -41,7 +41,7 @@ export default function ExpenseForm() {
   }, [existing])
 
   if (existing === null) return <Navigate to="/expenses" replace />
-  if (id && !existing) return null
+  if (id && !existing) return <LoadingPage back="/expenses" title={t('Expense')} />
 
   const payMethods = (methods ?? []).filter((m) => m.kind !== 'credit')
   const ts = fromDayKey(day)

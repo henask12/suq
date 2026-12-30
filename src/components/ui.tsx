@@ -598,6 +598,34 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   )
 }
 
+export function LoadingBlock() {
+  const { t } = useApp()
+  return (
+    <p className="py-12 text-center text-sm font-semibold text-muted" role="status" aria-live="polite">
+      {t('Loading…')}
+    </p>
+  )
+}
+
+export function LoadingPage({ back, title }: { back?: string | true; title?: ReactNode }) {
+  return (
+    <Page back={back} title={title}>
+      <LoadingBlock />
+    </Page>
+  )
+}
+
+export function BootScreen() {
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-ground px-6" role="status" aria-live="polite">
+      <span className="flex size-14 items-center justify-center rounded-2xl bg-brand text-white">
+        <Store size={30} strokeWidth={2} aria-hidden />
+      </span>
+      <p className="num text-xl font-extrabold">Suq</p>
+    </div>
+  )
+}
+
 /* ---------------------------------------------------------------- sheet */
 
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode }) {

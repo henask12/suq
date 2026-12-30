@@ -2,9 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Button, Chip, ChipRow, Page, Segmented, Stepper, TextInput, useUi } from '../components/ui'
+import { Button, Chip, ChipRow, LoadingPage, Page, Segmented, Stepper, TextInput, useUi } from '../components/ui'
 import { db } from '../db/db'
-import { adjustStock, variantLabel } from '../db/logic'
+import { adjustStock, itemCost, variantLabel } from '../db/logic'
 import { useApp } from '../lib/app'
 import { withStock } from '../lib/data'
 import { fmtBr } from '../lib/money'
@@ -32,10 +32,11 @@ export default function StockAdjust() {
     if (item && !variantId && item.variants[0]) setVariantId(item.variants[0].id)
   }, [item, variantId])
 
-  if (item === undefined) return null
+  if (item === undefined) return <LoadingPage back title={t('Adjust stock')} />
   if (item === null) return <Navigate to="/items" replace />
+  if (!variantId && item.variants.length) return <LoadingPage back title={t('Adjust stock')} />
   const v = item.variants.find((x) => x.id === variantId)
-  if (!v) return null
+  if (!v) return <Navigate to={`/items/${id}`} replace />
   const newCount = count ?? v.stockQty
   const measured = isMeasured(item.unit)
   const minQty = measured ? 0.1 : 1
@@ -114,7 +115,7 @@ export default function StockAdjust() {
             {kind === 'damaged' ? t('How many are damaged?') : t('How many are lost?')}
             <span className="block text-[12.5px] font-medium text-muted">
               {t('Counts as a loss of {x}', {
-                x: fmtBr(Math.round(qty * item.buyPrice)),
+                x: fmtBr(Math.round(qty * itemCost(item))),
               })}
             </span>
           </span>

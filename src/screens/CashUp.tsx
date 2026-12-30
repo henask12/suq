@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, Send } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { ShareSheet } from '../components/pickers'
-import { Button, Card, DateField, Label, MoneyInput, Page, Segmented, Stepper, TextInput, useUi } from '../components/ui'
+import { Button, Card, DateField, Label, LoadingBlock, MoneyInput, Page, Segmented, Stepper, TextInput, useUi } from '../components/ui'
 import { db } from '../db/db'
 import { saveCashUp } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -52,7 +52,12 @@ export default function CashUp() {
   }, [saved, previous, settings.cashFloat])
 
   const s = useMemo(() => (data ? summarize(data, day, addDays(day, 1)) : undefined), [data, day])
-  if (!s || float === null) return <Page title={t('Cash-up')} back="/">{null}</Page>
+  if (!s || float === null)
+    return (
+      <Page title={t('Cash-up')} back="/">
+        <LoadingBlock />
+      </Page>
+    )
 
   const fromNotes = NOTES.reduce((tot, n) => tot + n * 100 * (notes[n] ?? 0), 0)
   const counted = mode === 'notes' ? fromNotes : typed

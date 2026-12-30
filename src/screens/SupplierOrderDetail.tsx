@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Ban, PackageCheck, Phone } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { Button, Card, Page, useUi } from '../components/ui'
+import { Button, Card, LoadingPage, Page, useUi } from '../components/ui'
 import { db } from '../db/db'
 import { cancelSupplierOrder, receiveSupplierOrder } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -17,7 +17,7 @@ export default function SupplierOrderDetail() {
   const { confirm, toast } = useUi()
   const methods = useMethods(true)
   const o = useLiveQuery(async () => (await db.supplierOrders.get(id)) ?? null, [id])
-  if (o === undefined) return null
+  if (o === undefined) return <LoadingPage back="/orders" title={t('Stock orders')} />
   if (o === null) return <Navigate to="/orders" replace />
   const total = orderTotal(o)
 

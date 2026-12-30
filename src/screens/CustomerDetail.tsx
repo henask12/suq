@@ -1,7 +1,7 @@
 import { Phone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { Button, Card, Label, MoneyInput, Page, Segmented, Sheet, TextInput, useUi } from '../components/ui'
+import { Button, Card, Label, LoadingPage, MoneyInput, Page, Segmented, Sheet, TextInput, useUi } from '../components/ui'
 import { recordCreditPayment, saveCustomer } from '../db/logic'
 import { useApp } from '../lib/app'
 import { useBalances, useMethods } from '../lib/data'
@@ -27,7 +27,7 @@ export default function CustomerDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [b?.customer.id])
 
-  if (!balances) return null
+  if (!balances) return <LoadingPage back="/credit" title={t('Owed to you')} />
   if (!b) return <Navigate to="/credit" replace />
 
   const payMethods = (methods ?? []).filter((m) => m.kind !== 'credit')

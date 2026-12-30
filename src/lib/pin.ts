@@ -14,7 +14,9 @@ async function digest(text: string): Promise<string> {
 }
 
 export async function setPin(pin: string) {
-  const salt = Math.random().toString(36).slice(2) + Date.now().toString(36)
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  const salt = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
   await setSetting('pinSalt', salt)
   await setSetting('pinHash', await digest(salt + ':' + pin))
 }

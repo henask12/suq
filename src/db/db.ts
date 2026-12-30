@@ -21,6 +21,8 @@ export interface Item {
   unit: Unit
   photo?: Blob
   buyPrice: number // average buying price of what is on the shelf
+  transportPrice?: number // extra cost per item to bring stock to the stall
+  deliveryPrice?: number // extra delivery cost per item
   sellPrice: number
   lowestPrice?: number
   lowStockAt: number // per size/colour when the item has them

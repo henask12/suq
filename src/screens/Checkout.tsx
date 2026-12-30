@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Check } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Chip, Empty, Label, MoneyInput, Page, Segmented, Stepper, TextInput, useUi } from '../components/ui'
+import { Button, Chip, Empty, Label, LoadingPage, MoneyInput, Page, Segmented, Stepper, TextInput, useUi } from '../components/ui'
 import { db } from '../db/db'
 import { createSale, saveCustomer, variantLabel } from '../db/logic'
 import { useApp } from '../lib/app'
@@ -70,7 +70,7 @@ export default function Checkout() {
   const change = received - total
   const paymentMethods = (methods ?? []).filter((m) => m.kind !== 'credit')
 
-  if (!lookup) return null
+  if (!lookup) return <LoadingPage back="/sell" title={t('Checkout')} />
   if (!lines.length) {
     return (
       <Page back="/sell" title={t('Checkout')}>

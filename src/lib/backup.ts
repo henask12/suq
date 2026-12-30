@@ -3,6 +3,7 @@
 
 import { ALL_TABLES, db, type TableName } from '../db/db'
 import { dayKey, fmtDate, fmtTime, type Calendar, type Lang } from './dates'
+import { findLatestWebBackup, isNativeApp, shareNativeFile } from './native'
 
 interface BackupFile {
   app: 'suq'
@@ -34,6 +35,28 @@ export async function makeBackup(): Promise<File> {
   return new File([json], `suq-backup-${dayKey(Date.now())}.json`, { type: 'application/json' })
 }
 
+async function shopAlreadySetUp() {
+  const row = await db.settings.get('setupDone')
+  return row?.value === true
+}
+
+/** On first open of the Android app, import a Suq backup left on the phone by the web app. */
+export async function tryAutoImportWebBackup(): Promise<boolean> {
+  if (!isNativeApp()) return false
+  if (await shopAlreadySetUp()) return false
+  const file = await findLatestWebBackup()
+  if (!file) return false
+  try {
+    await restoreBackup(file)
+    if (!(await shopAlreadySetUp()) && ((await db.items.count()) > 0 || (await db.sales.count()) > 0)) {
+      await db.settings.put({ key: 'setupDone', value: true })
+    }
+    return await shopAlreadySetUp()
+  } catch {
+    return false
+  }
+}
+
 export async function restoreBackup(f: Blob) {
   let data: BackupFile
   try {
@@ -60,6 +83,7 @@ export async function restoreBackup(f: Blob) {
 
 /** Opens the phone's share menu when it can send files, otherwise downloads. */
 export async function shareOrDownload(file: File, title: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  if (isNativeApp()) return shareNativeFile(file, title)
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
   if (nav.canShare?.({ files: [file] })) {
     try {
@@ -111,10 +135,14 @@ export async function exportCsv(kind: 'sales' | 'expenses' | 'items', cal: Calen
   } else {
     const items = await db.items.toArray()
     const variants = await db.variants.toArray()
-    rows.push(['Item', 'Category', 'Size', 'Colour', 'In stock', 'Buying price', 'Selling price', 'Lowest price', 'Archived'])
+    rows.push(['Item', 'Category', 'Size', 'Colour', 'In stock', 'Buying price', 'Transport', 'Delivery', 'Selling price', 'Lowest price', 'Archived'])
     for (const it of items.sort((a, b) => a.name.localeCompare(b.name)))
       for (const v of variants.filter((x) => x.itemId === it.id))
-        rows.push([it.name, cats.get(it.categoryId), v.size, v.colour, v.stockQty, birr(it.buyPrice), birr(it.sellPrice), it.lowestPrice ? birr(it.lowestPrice) : '', it.archived ? 'yes' : ''])
+        rows.push([
+          it.name, cats.get(it.categoryId), v.size, v.colour, v.stockQty, birr(it.buyPrice),
+          it.transportPrice ? birr(it.transportPrice) : '', it.deliveryPrice ? birr(it.deliveryPrice) : '',
+          birr(it.sellPrice), it.lowestPrice ? birr(it.lowestPrice) : '', it.archived ? 'yes' : '',
+        ])
   }
   return new File([toCsv(rows)], `suq-${kind}-${dayKey(Date.now())}.csv`, { type: 'text/csv' })
 }

@@ -28,6 +28,10 @@ export const variantLabel = (v: Pick<Variant, 'size' | 'colour'>) =>
 
 export const variantKey = (size: string, colour: string) => `${size}|${colour}`
 
+/** True cost of one item: supplier price plus transport and delivery. */
+export const itemCost = (item: Pick<Item, 'buyPrice' | 'transportPrice' | 'deliveryPrice'>) =>
+  item.buyPrice + (item.transportPrice ?? 0) + (item.deliveryPrice ?? 0)
+
 /* ---------------------------------------------------------------- items */
 
 export interface ItemInput {
@@ -37,6 +41,8 @@ export interface ItemInput {
   unit: Unit
   sellPrice: number
   buyPrice: number
+  transportPrice?: number
+  deliveryPrice?: number
   lowestPrice?: number
   lowStockAt: number
   sizes: string[]
@@ -63,6 +69,8 @@ export async function saveItem(input: ItemInput, at = Date.now()): Promise<strin
       unit: input.unit,
       sellPrice: input.sellPrice,
       buyPrice: input.buyPrice,
+      transportPrice: input.transportPrice || undefined,
+      deliveryPrice: input.deliveryPrice || undefined,
       lowestPrice: input.lowestPrice || undefined,
       lowStockAt: input.lowStockAt,
       sizes,
@@ -86,7 +94,7 @@ export async function saveItem(input: ItemInput, at = Date.now()): Promise<strin
       const v: Variant = { id: uid(), itemId: id, size, colour, stockQty: qty }
       await db.variants.add(v)
       if (qty > 0) {
-        await addMove({ itemId: id, variantId: v.id, type: 'opening', qtyChange: qty, unitCost: item.buyPrice, createdAt: at })
+        await addMove({ itemId: id, variantId: v.id, type: 'opening', qtyChange: qty, unitCost: itemCost(item), createdAt: at })
       }
     }
     // Remove sizes or colours she took off, but only when none are in stock.
@@ -99,6 +107,23 @@ export async function saveItem(input: ItemInput, at = Date.now()): Promise<strin
 
 export async function setArchived(itemId: string, archived: boolean) {
   await db.items.update(itemId, { archived, updatedAt: Date.now() })
+}
+
+/** Removes the item from the stall. Past sales keep their names and amounts. */
+export async function deleteItem(itemId: string) {
+  await db.transaction('rw', [db.items, db.variants, db.stockMoves, db.preorders], async () => {
+    await db.items.delete(itemId)
+    await db.variants.where('itemId').equals(itemId).delete()
+    await db.stockMoves.where('itemId').equals(itemId).delete()
+    const now = Date.now()
+    for (const p of await db.preorders.toArray()) {
+      if (!p.lines.some((l) => l.itemId === itemId)) continue
+      await db.preorders.update(p.id, {
+        lines: p.lines.map((l) => (l.itemId === itemId ? { ...l, itemId: undefined, variantId: undefined } : l)),
+        updatedAt: now,
+      })
+    }
+  })
 }
 
 function cleanList(list: string[]) {
@@ -183,7 +208,7 @@ export async function adjustStock(input: AdjustInput, at = Date.now()) {
     await db.variants.update(v.id, { stockQty: v.stockQty + change })
     await addMove({
       itemId: item.id, variantId: v.id, type: input.type, qtyChange: change,
-      unitCost: item.buyPrice, note: input.note?.trim() || undefined, createdAt: at,
+      unitCost: itemCost(item), note: input.note?.trim() || undefined, createdAt: at,
     })
   })
 }
@@ -237,10 +262,10 @@ export async function createSale(input: SaleInput, at = Date.now()): Promise<Sal
       if (!item || !v) throw new Error('Item not found')
       saleLines.push({
         itemId: item.id, variantId: v.id, name: item.name, variantLabel: variantLabel(v),
-        qty: l.qty, listPrice: item.sellPrice, unitPrice: l.unitPrice, unitCost: item.buyPrice,
+        qty: l.qty, listPrice: item.sellPrice, unitPrice: l.unitPrice, unitCost: itemCost(item),
       })
       await db.variants.update(v.id, { stockQty: v.stockQty - l.qty })
-      await addMove({ itemId: item.id, variantId: v.id, type: 'sale', qtyChange: -l.qty, unitCost: item.buyPrice, saleId, createdAt: at })
+      await addMove({ itemId: item.id, variantId: v.id, type: 'sale', qtyChange: -l.qty, unitCost: itemCost(item), saleId, createdAt: at })
     }
 
     const sale: Sale = {
@@ -504,6 +529,7 @@ export async function receiveSupplierOrder(id: string, at = Date.now()) {
     if (l.qty <= 0) continue
     let itemId = l.itemId
     let variantId = l.variantId
+    if (itemId && !(await db.items.get(itemId))) continue
     if (!itemId) {
       itemId = await saveItem(
         {
